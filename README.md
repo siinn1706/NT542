@@ -615,6 +615,8 @@ Trước khi End Lab, thông báo cả nhóm, lưu log và source. Không Termin
 | File Manual không tồn tại | Dùng helper mới để khởi tạo file riêng theo target/IP; kiểm tra template. |
 | `Total: 0` hoặc có ERROR | Kiểm tra inventory, role selection, callback, task registration và log. Không coi exit code 0 là đủ. |
 | Terminal ở trình phân trang | Nhấn `q`, hoặc dùng `PAGER=cat`. |
+| WSL báo `python3.12: not found` ở task `delegate_to: localhost` | PATH của WSL chứa thư mục Windows (ví dụ pyenv-win) nên Ansible dò nhầm Python. Bỏ các mục `/mnt/...` khỏi PATH trước khi chạy: `export PATH=$(echo "$PATH" \| tr ':' '\n' \| grep -v '^/mnt/' \| paste -sd:)`. |
+| EC2 vừa tạo chuyển ngay sang `shutting-down` (`User initiated shutdown`) | Learner Lab chỉ cho chạy tối đa 9 EC2 cùng lúc. Dừng hoặc xóa máy không dùng rồi chạy lại Provision. |
 
 ## 17. Khôi phục SSH thủ công
 
