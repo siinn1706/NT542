@@ -188,6 +188,13 @@ if [[ "${1:-}" == "-w" ]]; then
     fi
     awk -F= -v k="$k" -v v="$v" 'BEGIN{found=0} $1==k{print k"="v; found=1; next} {print} END{if(!found) print k"="v}' "$STATE" > "$STATE.tmp"
     mv "$STATE.tmp" "$STATE"
+    # Like the kernel, keep ip_forward and conf.all.forwarding in sync when asked to.
+    if [[ -n "${MOCK_SYSCTL_LINK_FORWARDING:-}" && -z "${MOCK_SYSCTL_LINKED_WRITE:-}" ]]; then
+        case "$k" in
+            net.ipv4.ip_forward) MOCK_SYSCTL_LINKED_WRITE=1 "$0" -w "net.ipv4.conf.all.forwarding=$v" ;;
+            net.ipv4.conf.all.forwarding) MOCK_SYSCTL_LINKED_WRITE=1 "$0" -w "net.ipv4.ip_forward=$v" ;;
+        esac
+    fi
     exit 0
 fi
 if [[ "${1:-}" == "-e" && "${2:-}" == "-p" ]]; then
@@ -512,6 +519,20 @@ rc=$?
 set -e
 assert_eq "$rc" "2" "T7 3.3.1.1 returns error when runtime verification fails"
 assert_contains "$(cat "$SB/root/etc/sysctl.d/60-ipv4_sysctl.conf")" "net.ipv4.ip_forward = 1" "T7 rolls back 60-ipv4_sysctl.conf on failure"
+
+# T7b: a later file setting both linked forwarding keys to 1 is fixed by either rule
+for r in 3.3.1.1 3.3.1.2; do
+    setup_sandbox "sysctl_linked_${r}"
+    printf 'net.ipv4.ip_forward = 1\nnet.ipv4.conf.all.forwarding = 1\n' > "$SB/root/etc/sysctl.d/99-app.conf"
+    printf 'net.ipv4.ip_forward=1\nnet.ipv4.conf.all.forwarding=1\nnet.ipv4.conf.default.forwarding=0\n' > "$SB/state/runtime_sysctl"
+    set +e
+    out="$(MOCK_SYSCTL_LINK_FORWARDING=1 run_in_sb bash "$ROLE_DIR/files/remediation/${r}.sh" 2>&1)"
+    rc=$?
+    set -e
+    assert_eq "$rc" "0" "T7b ${r} remediation succeeds when the linked key is also persisted as 1"
+    assert_contains "$(cat "$SB/root/etc/sysctl.d/99-app.conf")" "# CIS: net.ipv4.conf.all.forwarding = 1" "T7b ${r} comments out linked all.forwarding"
+    assert_contains "$(cat "$SB/root/etc/sysctl.d/99-app.conf")" "# CIS: net.ipv4.ip_forward = 1" "T7b ${r} comments out linked ip_forward"
+done
 
 # ==============================================================================
 # T8-T14c: 5.1.24 tests
