@@ -121,6 +121,23 @@ class StaticContractTests(unittest.TestCase):
 
         self.assertEqual(total_checked, 20)
 
+    def test_unapproved_remediation_is_skipped_not_run(self) -> None:
+        approval_rules = {
+            ("member2", "4.1.4"): "member2_ufw_outgoing_approved",
+            ("member2", "5.1.24"): "member2_sshd_listen_approved",
+            ("member4", "6.1.2.9"): "member4_tls_approved",
+        }
+        for (member, rule_id), approval_var in approval_rules.items():
+            with self.subTest(rule=rule_id):
+                path = REPO_ROOT / "roles" / member / "tasks" / "rules" / f"{rule_id}_remediation.yml"
+                top = yaml.safe_load(path.read_text(encoding="utf-8"))[0]
+                script_task = next(t for t in top["block"] if "ansible.builtin.script" in t)
+                self.assertIn(f"{approval_var} | default(false) | bool", script_task["when"])
+                report_vars = top["always"][0]["vars"]
+                skip_expr = report_vars["cis_remediation_skip_reason"]
+                self.assertIn("'not_approved'", skip_expr)
+                self.assertIn(approval_var, skip_expr)
+
     def test_special_rule_hooks_preserved(self) -> None:
         txt_414 = (
             REPO_ROOT / "roles" / "member2" / "tasks" / "rules" / "4.1.4_remediation.yml"

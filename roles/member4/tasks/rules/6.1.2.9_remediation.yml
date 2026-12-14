@@ -33,7 +33,9 @@
       register: cis_fix_result
       failed_when: false
       changed_when: (cis_fix_result.rc | default(-1) | int) == 0
-      when: cis_initial_status == 'FAIL'
+      when:
+        - cis_initial_status == 'FAIL'
+        - member4_tls_approved | default(false) | bool
 
     - name: Verify remediation result
       ansible.builtin.include_tasks:
@@ -59,6 +61,11 @@
         cis_remediation_rule_id: "6.1.2.9"
         cis_remediation_rule_name: "Ensure rsyslog forwarding uses gtls"
         cis_remediation_initial_status: "{{ cis_initial_status | default('ERROR') }}"
+        cis_remediation_skip_reason: >-
+          {{ 'not_approved'
+             if (cis_initial_status | default('ERROR')) == 'FAIL'
+                and not (member4_tls_approved | default(false) | bool)
+             else '' }}
         cis_remediation_final_status: "{{ cis_rule_status | default('ERROR') }}"
         cis_remediation_fix_result: "{{ cis_fix_result | default({}) }}"
         cis_remediation_task_error: "{{ cis_rule_task_error | default(false) }}"

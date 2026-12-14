@@ -86,7 +86,7 @@ class TestRsyslogTlsParser6129(unittest.TestCase):
         self.assertIn("RuntimeDelivery=UNVERIFIED", out)
         self.assertIn("Target=10.0.1.10:6514", out)
 
-    def test_valid_multiline_if_block_with_global_and_include(self):
+    def test_valid_multiline_forward_all_with_global_and_include(self):
         main_conf = (
             'module(load="imuxsock")\n'
             "$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat\n"
@@ -100,22 +100,18 @@ class TestRsyslogTlsParser6129(unittest.TestCase):
             '    DefaultNetstreamDriverCertFile="/etc/rsyslog-tls/victim.crt"\n'
             '    DefaultNetstreamDriverKeyFile="/etc/rsyslog-tls/victim.key"\n'
             ")\n\n"
-            "if (\n"
-            '    $programname == "cis-nginx"\n'
-            ") then {\n"
-            "    action(\n"
-            '        type="omfwd"\n'
-            '        target="10.0.1.10"\n'
-            '        port="6514"\n'
-            '        protocol="tcp"\n'
-            '        StreamDriver="gtls"\n'
-            '        StreamDriverMode="1"\n'
-            '        StreamDriverAuthMode="x509/name"\n'
-            '        StreamDriverPermittedPeers="cis-controller"\n'
-            '        queue.type="LinkedList"\n'
-            "        action.resumeRetryCount=-1\n"
-            "    )\n"
-            "}\n"
+            "*.* action(\n"
+            '    type="omfwd"\n'
+            '    target="10.0.1.10"\n'
+            '    port="6514"\n'
+            '    protocol="tcp"\n'
+            '    StreamDriver="gtls"\n'
+            '    StreamDriverMode="1"\n'
+            '    StreamDriverAuthMode="x509/name"\n'
+            '    StreamDriverPermittedPeers="cis-controller"\n'
+            '    queue.type="LinkedList"\n'
+            "    action.resumeRetryCount=-1\n"
+            ")\n"
         )
         rc, out, _ = self.run_parser(
             {
@@ -133,6 +129,29 @@ class TestRsyslogTlsParser6129(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("Config=PASS", out)
         self.assertIn("60-cis-tls-forward.conf", out)
+
+    def test_tls_forward_limited_to_one_program_or_facility_fails(self):
+        action = (
+            'action(type="omfwd" target="10.0.1.10" port="6514" '
+            'protocol="tcp" StreamDriver="gtls" StreamDriverMode="1" '
+            'StreamDriverAuthMode="x509/name" '
+            'StreamDriverPermittedPeers="cis-controller")'
+        )
+        env = {
+            "CIS_TLS_TARGET": "10.0.1.10",
+            "CIS_TLS_PORT": "6514",
+            "CIS_TLS_PEER": "cis-controller",
+        }
+        for conf in (
+            'if ($programname == "cis-nginx") then {\n    ' + action + "\n}\n",
+            'if $programname == "cis-nginx" then ' + action + "\n",
+            "auth,authpriv.* " + action + "\n",
+        ):
+            with self.subTest(conf=conf):
+                rc, out, _ = self.run_parser({"rsyslog.conf": conf}, env_extra=env)
+                self.assertEqual(rc, 1)
+                self.assertIn("Config=FAIL", out)
+                self.assertIn("forwards only filtered messages", out)
 
     def test_valid_rainerscript_nested_include_and_array_peer(self):
         main_conf = (

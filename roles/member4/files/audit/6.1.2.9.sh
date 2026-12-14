@@ -42,13 +42,33 @@ class Token:
 
 
 class ActionEntry:
-    __slots__ = ("params", "file", "line", "ruleset")
+    __slots__ = ("params", "file", "line", "ruleset", "filter")
 
-    def __init__(self, params, file_path, line, ruleset):
+    def __init__(self, params, file_path, line, ruleset, filter_desc=""):
         self.params = params
         self.file = file_path
         self.line = line
         self.ruleset = ruleset
+        self.filter = filter_desc
+
+
+def action_filter(tokens, idx, brace_stack, norm_text):
+    """Describe what limits which messages reach the action at tokens[idx].
+
+    An empty string means every message reaches it: no enclosing if/else
+    block and either no selector or the "*.*" selector.
+    """
+    if any(kind_tag == "block" for kind_tag, _, _ in brace_stack):
+        return "inside a conditional block"
+    j = idx - 1
+    while j >= 0 and tokens[j].kind not in ("NEWLINE", "LBRACE", "RBRACE", "SEMI"):
+        j -= 1
+    if j + 1 >= idx:
+        return ""
+    prefix = norm_text[tokens[j + 1].start : tokens[idx].start].strip()
+    if prefix in ("", "*.*"):
+        return ""
+    return f"selector {prefix!r}"
 
 
 class ParseState:
@@ -446,7 +466,13 @@ def parse_text(raw_text, filepath, state, include_stack):
                             active_ruleset = rs_name
                             break
                     state.actions.append(
-                        ActionEntry(params, filepath, tok.line, active_ruleset)
+                        ActionEntry(
+                            params,
+                            filepath,
+                            tok.line,
+                            active_ruleset,
+                            action_filter(tokens, i, brace_stack, norm_text),
+                        )
                     )
                 elif kw == "ruleset":
                     rs_name = params.get("name")
@@ -680,6 +706,10 @@ def evaluate_omfwd_action(action, state, expected_target, expected_port, expecte
         endpoint_issues.append(
             f"StreamDriverPermittedPeers={','.join(peers) if peers else 'unset'} (expected {expected_peer})"
         )
+    # CIS requires system logs to reach the remote host, so an action that
+    # only receives one program's messages cannot be the compliant forwarder.
+    if action.filter:
+        endpoint_issues.append(f"forwards only filtered messages ({action.filter})")
 
     return {
         "loc": loc,
