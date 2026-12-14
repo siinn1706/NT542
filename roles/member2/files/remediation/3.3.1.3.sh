@@ -7,6 +7,8 @@ export LC_ALL=C
 l_option="net.ipv4.conf.default.forwarding"
 l_value="0"
 l_rule_id="3.3.1.3"
+# No other sysctl key is kept in sync with this option by the kernel.
+l_linked_option=""
 l_root="${CIS_TEST_ROOT:-}"
 
 if [[ -n "$l_root" ]]; then
@@ -173,7 +175,7 @@ collect_sysctl_files() {
 
 comment_conflicts_to_tmp() {
     local src_file="$1" dst_tmp="$2"
-    awk -v target="$l_option" -v expected="$l_value" '
+    awk -v target="$l_option" -v linked="$l_linked_option" -v expected="$l_value" '
         {
             orig = $0
             line = $0
@@ -192,7 +194,7 @@ comment_conflicts_to_tmp() {
             gsub(/^[[:space:]]+|[[:space:]]+$/, "", key)
             sub(/^-/, "", key)
             gsub(/\//, ".", key)
-            if (key != target) {
+            if (key != target && (linked == "" || key != linked)) {
                 print orig
                 next
             }

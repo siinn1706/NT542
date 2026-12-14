@@ -7,6 +7,9 @@ export LC_ALL=C
 l_option="net.ipv4.ip_forward"
 l_value="0"
 l_rule_id="3.3.1.1"
+# The kernel keeps net.ipv4.ip_forward and net.ipv4.conf.all.forwarding in sync,
+# so a persistent =1 for the linked key also reverts this option at reload.
+l_linked_option="net.ipv4.conf.all.forwarding"
 l_root="${CIS_TEST_ROOT:-}"
 
 if [[ -n "$l_root" ]]; then
@@ -173,7 +176,7 @@ collect_sysctl_files() {
 
 comment_conflicts_to_tmp() {
     local src_file="$1" dst_tmp="$2"
-    awk -v target="$l_option" -v expected="$l_value" '
+    awk -v target="$l_option" -v linked="$l_linked_option" -v expected="$l_value" '
         {
             orig = $0
             line = $0
@@ -192,7 +195,7 @@ comment_conflicts_to_tmp() {
             gsub(/^[[:space:]]+|[[:space:]]+$/, "", key)
             sub(/^-/, "", key)
             gsub(/\//, ".", key)
-            if (key != target) {
+            if (key != target && (linked == "" || key != linked)) {
                 print orig
                 next
             }
