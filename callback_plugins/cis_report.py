@@ -1,6 +1,19 @@
 #!/usr/bin/env python3
+# =============================================================================
+# cis_report.py - Callback plugin cua Ansible + cong cu dong lenh kiem tra bao cao
+# Vai tro 1 (stdout callback, bat bang ANSIBLE_STDOUT_CALLBACK=cis_report):
+#   thay cach Ansible in ket qua: chi in dong [PASS]/[FAIL]/[ERROR]/... cua tung rule
+#   co mau, va GOM ket qua co cau truc tu task 'Record CIS structured result'
+#   (roles/common) thanh 1 file JSON bao cao.
+# Vai tro 2 (chay tay: python3 cis_report.py --init-report/--mark-interrupted/
+#   --validate-report): tao bao cao 'chua hoan tat' truoc khi chay, danh dau bi ngat,
+#   va quyet dinh ma thoat cuoi cung (cis_controller_commands.sh goi).
+# Nguyen tac TOAN VEN: bao cao chi 'complete' khi du MOI rule mong doi, khong trung,
+# khong trang thai la, khong loi task ngoai y muon -> tranh bao cao sai la dat.
+# =============================================================================
 """CIS Benchmark stdout callback, aggregator, and report validator."""
 
+# Thu vien chuan; Ansible la tuy chon (khi chay doc lap/test thi dung lop thay the ben duoi)
 from __future__ import annotations
 
 import argparse
@@ -17,6 +30,7 @@ try:
     from ansible.utils.color import stringc
 
     HAS_ANSIBLE = True
+# Khong co Ansible (chay CLI/test): tao lop CallbackBase gia chi co ham display = print
 except ImportError:  # pragma: no cover - standalone test/CLI fallback
     HAS_ANSIBLE = False
 
@@ -40,12 +54,18 @@ except ImportError:  # pragma: no cover - standalone test/CLI fallback
         return text
 
 
+# Mo ta plugin theo chuan Ansible
 DOCUMENTATION = r"""
 callback: cis_report
 type: stdout
 short_description: Display, aggregate, and validate CIS Benchmark results
 """
 
+# Cac trang thai hop le:
+#   audit/re_audit: rule tu dong PASS/FAIL/ERROR; rule thu cong them PENDING (chua danh gia)
+#   remediation (canonical): ALREADY_COMPLIANT (da dat tu dau), SKIPPED (bo qua co ly do,
+#     vd chua phe duyet), FIXED (da sua va verify dat), FAILED (sua xong van chua dat), ERROR
+#   legacy: ten cu SKIP/FIXED/FAILED/ERROR de tuong thich
 VALID_ACTIONS = ("audit", "re_audit", "remediation")
 
 AUDIT_AUTOMATED_STATUSES = ("PASS", "FAIL", "ERROR")
@@ -69,6 +89,7 @@ REMEDIATION_CANONICAL_TO_LEGACY = {
 
 REMEDIATION_LEGACY_STATUSES = ("SKIP", "FIXED", "FAILED", "ERROR")
 
+# Cac task 'cong thoat' CO Y fail de playbook tra ma loi khi ket qua xau -> khong tinh la loi task
 INTENTIONAL_EXIT_GATE_TASK_SUFFIXES = (
     "Validate CIS audit execution",
     "Validate CIS remediation execution outcome",
@@ -76,10 +97,12 @@ INTENTIONAL_EXIT_GATE_TASK_SUFFIXES = (
     "Validate CIS remediation report completeness",
 )
 
+# Regex doc dong hien thi: '[TRANG_THAI] noi dung' va ma rule dang 1.2.3
 _TOKEN_RE = re.compile(r"^\[([A-Z_]+)\]\s*(.*)$")
 _RULE_ID_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)+)\b(?:\s+(.*))?$")
 
 
+# make_result_key: khoa duy nhat run_id|host|rule|action -> phat hien ket qua trung
 def make_result_key(run_id: str, host: str, rule_id: str, action: str) -> str:
     """Build deterministic composite key for one rule execution."""
     r = str(run_id or "").strip()
@@ -93,6 +116,8 @@ def make_result_key(run_id: str, host: str, rule_id: str, action: str) -> str:
     return f"{r}|{h}|{rid}|{act}"
 
 
+# normalize_status: kiem tra trang thai co hop le voi loai action/rule, chuan hoa
+# ve cap (legacy, canonical, reason); sai -> ValueError (bi ghi vao loi toan ven)
 def normalize_status(
     action: str,
     rule_type: str,
@@ -161,6 +186,11 @@ def normalize_status(
     return leg, leg, rsn
 
 
+# classify_remediation_outcome: phan loai ket qua remediation theo thu tu uu tien:
+#   loi task -> ERROR; ban dau PASS -> ALREADY_COMPLIANT; check ban dau loi -> ERROR;
+#   co ly do bo qua -> SKIPPED; script sua loi (rc != 0) -> ERROR;
+#   check lai loi -> ERROR; can verify bo sung ma that bai -> ERROR;
+#   check lai PASS -> FIXED; con lai -> FAILED
 def classify_remediation_outcome(
     initial_status: str,
     final_status: str | None = None,
@@ -223,6 +253,7 @@ def classify_remediation_outcome(
     return "FAILED", "FAILED", "post_check_still_fail"
 
 
+# atomic_write_json: ghi file tam roi os.replace -> khong bao gio co file JSON do dang
 def atomic_write_json(path: str | Path, payload: dict[str, Any]) -> None:
     """Atomically write JSON payload to disk."""
     target = Path(path)
@@ -243,6 +274,8 @@ def atomic_write_json(path: str | Path, payload: dict[str, Any]) -> None:
         raise
 
 
+# init_report_file: tao bao cao mo dau o trang thai CHUA HOAN TAT (complete=False).
+# Neu playbook chet giua chung, bao cao van bao 'chua xong' thay vi trong rong
 def init_report_file(
     path: str | Path,
     run_id: str,
@@ -268,6 +301,7 @@ def init_report_file(
     return payload
 
 
+# mark_report_interrupted: danh dau bao cao bi ngat (Ctrl+C / kill)
 def mark_report_interrupted(
     path: str | Path,
     run_id: str = "",
@@ -304,6 +338,11 @@ def mark_report_interrupted(
     return payload
 
 
+# validate_report_exit_code: quyet dinh ma thoat cuoi:
+#   thieu/hong/bi ngat/chua hoan tat -> loi;
+#   remediation co FAILED/ERROR -> loi; audit co ERROR -> loi;
+#   (audit co FAIL van la 0: FAIL la ket qua do luong, khong phai loi chuong trinh)
+#   cuoi cung theo ma thoat cua ansible-playbook
 def validate_report_exit_code(
     report_path: str | Path,
     action: str,
@@ -369,6 +408,7 @@ def validate_report_exit_code(
     return 0, messages
 
 
+# CISReportAggregator: bo gom ket qua trong bo nho trong luc playbook chay
 class CISReportAggregator:
     """In-memory aggregator enforcing completeness, uniqueness, and status contracts."""
 
@@ -394,6 +434,7 @@ class CISReportAggregator:
         self.unreachable_hosts: dict[str, str] = {}
         self.summary_state: dict[str, dict[str, Any]] = {}
 
+    # record_metadata: luu thong tin lan chay cua host (run_id, action, danh sach rule mong doi)
     def record_metadata(self, host: str, payload: Any) -> None:
         if not isinstance(payload, dict):
             return
@@ -408,6 +449,8 @@ class CISReportAggregator:
             self.report_json = str(payload["report_json"]).strip()
         self.metadata_by_host[host_name] = dict(payload)
 
+    # record_structured_result: nhan 1 ket qua co cau truc cua 1 rule, kiem tra hop le,
+    # chuan hoa trang thai, phat hien trung khoa, luu vao records_by_key
     def record_structured_result(self, host: str, payload: Any) -> None:
         if not isinstance(payload, dict):
             self.unknown_statuses.append(
@@ -483,6 +526,8 @@ class CISReportAggregator:
         self.records_by_key[key] = normalized
         self.structured_rule_hosts.add((host_name, rule_id))
 
+    # observe_display_message: doc dong hien thi '[STATUS] rule ...'; kiem tra token hop le
+    # va dung lam du phong neu rule khong gui ket qua co cau truc
     def observe_display_message(
         self,
         host: str,
@@ -580,6 +625,7 @@ class CISReportAggregator:
             },
         )
 
+    # record_summary_state: luu trang thai tong ket cua host
     def record_summary_state(self, host: str, payload: Any) -> None:
         if not isinstance(payload, dict):
             return
@@ -587,6 +633,7 @@ class CISReportAggregator:
         if host_name:
             self.summary_state[host_name] = dict(payload)
 
+    # record_task_failure: ghi task loi (bo qua ignore_errors; tach rieng cong thoat co y)
     def record_task_failure(
         self,
         host: str,
@@ -602,9 +649,15 @@ class CISReportAggregator:
             return
         self.task_errors.append(entry)
 
+    # record_unreachable: ghi host khong SSH duoc
     def record_unreachable(self, host: str, msg: str) -> None:
         self.unreachable_hosts[host] = str(msg or "SSH connection failed")
 
+    # finalize: chot bao cao:
+    #   - host unreachable: tao ban ghi ERROR cho moi rule mong doi chua co ket qua
+    #   - doi chieu du/thieu rule, trung, trang thai la, loi task -> integrity_errors
+    #   - dem so luong tung trang thai, complete = khong co loi toan ven
+    #   - ghi JSON (atomic)
     def finalize(self, write_json: bool = True) -> dict[str, Any]:
         action = self.action or "audit"
         run_id = self.run_id or "default"
@@ -770,6 +823,7 @@ class CISReportAggregator:
         return report
 
 
+# CallbackModule: plugin Ansible thuc su (CALLBACK_TYPE=stdout thay output mac dinh)
 class CallbackModule(CallbackBase):
     """Ansible stdout callback plugin with reliable aggregation."""
 
@@ -785,6 +839,7 @@ class CallbackModule(CallbackBase):
             report_json=os.environ.get("CIS_REPORT_JSON", ""),
         )
 
+    # Bat dau playbook: suy ra action tu ten file neu chua co bien moi truong
     def v2_playbook_on_start(self, playbook: Any) -> None:
         file_name = getattr(playbook, "_file_name", "") or ""
         base = os.path.basename(file_name)
@@ -796,12 +851,15 @@ class CallbackModule(CallbackBase):
             elif base == "audit.yml":
                 self.aggregator.action = "audit"
 
+    # Bat dau moi play: in tieu de
     def v2_playbook_on_play_start(self, play: Any) -> None:
         self._display.display(
             "\n========== {} ==========".format(play.get_name()),
             color="cyan",
         )
 
+    # Task thanh cong: nhan dien task theo ten (cac task debug trong roles/common) de
+    # ghi metadata / ket qua co cau truc / tong ket, va in dong ket qua co mau
     def v2_runner_on_ok(self, result: Any) -> None:
         task = result._task.get_name()
         data = result._result
@@ -895,6 +953,7 @@ class CallbackModule(CallbackBase):
                 self._display.display(str(line))
             return
 
+    # Task loi: ghi nhan va in [TASK ERROR]
     def v2_runner_on_failed(self, result: Any, ignore_errors: bool = False) -> None:
         host = result._host.get_name()
         task_name = result._task.get_name()
@@ -910,6 +969,7 @@ class CallbackModule(CallbackBase):
             color="red",
         )
 
+    # Mat ket noi host: ghi nhan va in [UNREACHABLE]
     def v2_runner_on_unreachable(self, result: Any) -> None:
         host = result._host.get_name()
         msg = result._result.get("msg", "SSH connection failed")
@@ -919,6 +979,7 @@ class CallbackModule(CallbackBase):
             color="red",
         )
 
+    # Ket thuc playbook: finalize + ghi JSON; bao cao chua hoan tat thi in canh bao do
     def v2_playbook_on_stats(self, stats: Any) -> None:
         report = self.aggregator.finalize(write_json=True)
         if not report.get("complete"):
@@ -932,6 +993,7 @@ class CallbackModule(CallbackBase):
             )
 
 
+# Phan dong lenh: 3 che do loai tru nhau --init-report / --mark-interrupted / --validate-report
 def _build_cli_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="CIS report initialization, interruption marking, and validation."
@@ -950,6 +1012,7 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     return parser
 
 
+# main: thuc thi che do duoc chon, tra ve ma thoat
 def main(argv: list[str] | None = None) -> int:
     parser = _build_cli_parser()
     args = parser.parse_args(argv)

@@ -1,4 +1,14 @@
 ---
+# =============================================================================
+# ROLE setup_firewall - tasks/activate.yml
+# Bat UFW AN TOAN, khong tu khoa minh ra ngoai:
+#   1. xac minh SSH moi tu Controller van vao duoc
+#   2. hen gio rollback tu dong (systemd-run): neu khong ai huy, sau vai phut UFW tu tat
+#   3. bat UFW
+#   4. mo ket noi SSH MOI de chung minh van vao duoc -> huy timer rollback
+# Neu buoc 4 that bai (bi khoa), timer se tu tat UFW va tra lai truy cap.
+# =============================================================================
+# UFW da active thi bo qua toan bo khoi kich hoat
 - name: Check UFW activation state
   ansible.builtin.command: ufw status
   environment:
@@ -6,9 +16,11 @@
   register: ufw_activation_status
   changed_when: false
 
+# Khoi kich hoat co rescue: loi o bat ky buoc nao -> tat UFW va bao loi
 - name: Safely activate UFW
   when: "'Status: inactive' in ufw_activation_status.stdout_lines"
   block:
+    # Ansible phai dang ket noi qua IP private (tu Controller), khong phai Internet
     - name: Validate private management connection
       ansible.builtin.assert:
         that:
@@ -16,6 +28,7 @@
           - ansible_host == private_ip
         fail_msg: "UFW activation must run from the EC2 Controller."
 
+    # Doc chinh sach mac dinh (deny incoming / allow-deny outgoing) cua UFW
     - name: Read current firewall default policies
       ansible.builtin.command:
         argv:
@@ -26,6 +39,7 @@
       register: ufw_default_policies
       changed_when: false
 
+    # Kiem tra chinh sach mac dinh dung nhu ky vong truoc khi bat
     - name: Validate initial firewall policies
       ansible.builtin.assert:
         that:
@@ -33,6 +47,7 @@
           - "'DEFAULT_OUTPUT_POLICY=\"ACCEPT\"' in ufw_default_policies.stdout_lines"
         fail_msg: "Unexpected initial firewall policies."
 
+    # Tao lenh SSH moi (khong dung lai ket noi Ansible dang mo) de thu truy cap that
     - name: Build fresh SSH command
       ansible.builtin.set_fact:
         cis_ufw_ssh_argv:
@@ -55,6 +70,7 @@
           - "{{ cis_ufw_ssh_port | string }}"
           - "{{ ansible_user }}@{{ ansible_host }}"
 
+    # Thu SSH moi truoc khi bat UFW (moc so sanh)
     - name: Verify fresh SSH before enabling UFW
       ansible.builtin.command:
         argv: >-
@@ -67,11 +83,13 @@
       register: ufw_ssh_precheck
       changed_when: false
 
+    # IP nguon cua phien SSH phai la Controller da khai bao
     - name: Verify SSH source is the approved controller
       ansible.builtin.assert:
         that:
           - ufw_ssh_precheck.stdout.split() | first | default('') == cis_ufw_controller_ip
 
+    # Hen gio bang systemd-run: het thoi gian ma chua huy -> 'ufw disable'
     - name: Schedule automatic UFW rollback
       ansible.builtin.command:
         argv:
@@ -81,15 +99,18 @@
           - /usr/sbin/ufw
           - disable
 
+    # Chac chan timer rollback dang cho truoc khi lam buoc nguy hiem
     - name: Verify rollback timer is active
       ansible.builtin.command:
         cmd: systemctl is-active cis-ufw-setup-rollback.timer
       changed_when: false
 
+    # Bat UFW ('--force' de khong hoi xac nhan)
     - name: Enable UFW
       ansible.builtin.command:
         cmd: ufw --force enable
 
+    # SSH moi van vao duoc -> huy timer rollback (giu UFW bat)
     - name: Verify fresh SSH and cancel rollback
       ansible.builtin.command:
         argv: >-
@@ -110,6 +131,7 @@
       delegate_to: localhost
       become: false
 
+# Kiem tra cuoi: UFW active
 - name: Verify final UFW status
   ansible.builtin.command: ufw status verbose
   environment:
@@ -118,6 +140,7 @@
   changed_when: false
   failed_when: "'Status: active' not in ufw_final_status.stdout_lines"
 
+# In trang thai UFW sau cung
 - name: Display final firewall status
   ansible.builtin.debug:
     msg: "{{ ufw_final_status.stdout_lines }}"

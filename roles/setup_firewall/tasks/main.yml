@@ -1,4 +1,13 @@
 ---
+# =============================================================================
+# ROLE setup_firewall - tasks/main.yml
+# Chuan bi tuong lua UFW tren Victim theo mo hinh 'chi cho phep cai can thiet':
+#   IN : SSH tu Controller
+#   OUT: syslog TLS toi Controller, DNS, HTTP/HTTPS (apt), NTP (123), DHCP (67)
+# Them rule truoc, chi BAT UFW khi co phe duyet rieng (cis_ufw_enable_approved),
+# vi bat UFW sai co the khoa mat SSH vao may.
+# =============================================================================
+# Kiem tra: da phe duyet, dung 1 Victim, Ubuntu 24.04, co IP Controller va DNS
 - name: Validate firewall deployment target
   ansible.builtin.assert:
     that:
@@ -10,11 +19,13 @@
       - cis_ufw_dns_server | length > 0
     fail_msg: "Firewall setup is not approved or configuration is incomplete."
 
+# Cai UFW neu chua co
 - name: Ensure UFW is installed
   ansible.builtin.apt:
     name: ufw
     state: present
 
+# Dung module ipaddress cua Python de kiem tra IP hop le (tranh chen tham so la vao lenh ufw)
 - name: Validate firewall IPv4 addresses
   ansible.builtin.command:
     argv:
@@ -25,6 +36,7 @@
       - "{{ cis_ufw_dns_server }}"
   changed_when: false
 
+# Doc trang thai UFW hien tai (LC_ALL=C de output tieng Anh on dinh)
 - name: Check current UFW status
   ansible.builtin.command:
     argv:
@@ -36,10 +48,12 @@
   register: ufw_initial_status
   changed_when: false
 
+# In trang thai hien tai
 - name: Display current UFW status
   ansible.builtin.debug:
     msg: "{{ ufw_initial_status.stdout_lines }}"
 
+# Them tung rule (ufw tu bo qua rule trung -> 'Skipping' nghia la khong doi)
 - name: Configure required UFW rules
   ansible.builtin.command:
     argv: "{{ ['ufw'] + item }}"
@@ -57,6 +71,7 @@
   register: ufw_rule_result
   changed_when: "'Skipping' not in ufw_rule_result.stdout"
 
+# Liet ke rule da them (ufw show added) - hien ca khi UFW chua bat
 - name: Display configured firewall rules
   ansible.builtin.command:
     argv:
@@ -66,10 +81,12 @@
   register: ufw_added_rules
   changed_when: false
 
+# In danh sach rule
 - name: Display firewall preparation result
   ansible.builtin.debug:
     msg: "{{ ufw_added_rules.stdout_lines }}"
 
+# Bat UFW an toan voi timer tu dong rollback (activate.yml), chi khi duoc phe duyet
 - name: Activate UFW with rollback protection
   ansible.builtin.import_tasks: activate.yml
   when: cis_ufw_enable_approved | bool

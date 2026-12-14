@@ -1,6 +1,21 @@
 ---
+# =============================================================================
+# CIS 6.1.2.9 - remediation.yml
+# rsyslog gui log ve may log tap trung (Controller) bang TLS (gtls),
+# xac thuc chung chi x509/name va chi chap nhan dung peer.
+# Ly do: log di tren mang phai duoc ma hoa va chong gia mao may nhan.
+# -----------------------------------------------------------------------------
+# REMEDIATION: kiem tra -> neu FAIL thi chay script sua -> kiem tra lai
+# -> ghi ket qua (FIXED / ALREADY_COMPLIANT / SKIPPED / FAILED / ERROR)
+# =============================================================================
+# Toan bo quy trinh khac phuc nam trong block/rescue/always:
+#   block : kiem tra truoc -> sua (neu FAIL) -> kiem tra lai
+#   rescue: neu co task loi bat ngo -> ghi nhan loi
+#   always: luon ghi ket qua remediation vao bao cao
 - name: "6.1.2.9 | Remediate CIS rule"
   block:
+    # Dat lai bien ve gia tri mac dinh (ERROR) de khong dung nham ket qua
+    # cua rule chay truoc do
     - name: "6.1.2.9 | Reset remediation state"
       ansible.builtin.set_fact:
         cis_rule_status: "ERROR"
@@ -10,20 +25,25 @@
         cis_rule_task_error: false
         cis_rule_task_error_msg: ""
 
+    # Buoc 1: chay phan kiem tra (file _check.yml), ket qua dat vao cis_rule_*
     - name: Check CIS 6.1.2.9 before remediation
       ansible.builtin.include_tasks:
         file: 6.1.2.9_check.yml
 
+    # Luu trang thai ban dau de so sanh truoc / sau
     - name: Save initial status
       ansible.builtin.set_fact:
         cis_initial_status: "{{ cis_rule_status | default('ERROR') }}"
 
+    # Chay script sua CHI KHI ban dau FAIL (da dat thi khong dong vao he thong)
+    # Co the truyen bien moi truong (DRY_RUN, CIS_RUN_ID, cau hinh TLS...)
     - name: Run remediation script
       ansible.builtin.script:
         cmd: "{{ role_path }}/files/remediation/6.1.2.9.sh"
         executable: /bin/bash
       become: true
       environment:
+        # Co phe duyet rieng (sai cau hinh TLS co the mat kenh log)
         CIS_TLS_APPROVED: >-
           {{ (member4_tls_approved | default(false) | bool)
              | ternary('true', 'false') }}
@@ -37,12 +57,15 @@
         - cis_initial_status == 'FAIL'
         - member4_tls_approved | default(false) | bool
 
+    # Audit LAI sau khi sua de lay final status
     - name: Verify remediation result
       ansible.builtin.include_tasks:
         file: 6.1.2.9_check.yml
       when: cis_initial_status == 'FAIL'
 
+  # rescue: chi chay khi 1 task trong block loi ngoai du kien
   rescue:
+    # rescue: ghi lai thong bao loi cua task bi hong
     - name: "6.1.2.9 | Record unexpected remediation task error"
       ansible.builtin.set_fact:
         cis_rule_task_error: true
@@ -52,7 +75,10 @@
             | default('Task failure in 6.1.2.9 remediation')
           }}
 
+  # always: LUON chay (ke ca khi loi) -> rule nao cung co ket qua trong bao cao
   always:
+    # always: gui toan bo du lieu sang common/report_remediation.yml de
+    # phan loai FIXED / ALREADY_COMPLIANT / SKIPPED / FAILED / ERROR
     - name: Record CIS remediation result
       ansible.builtin.include_role:
         name: common
@@ -61,6 +87,7 @@
         cis_remediation_rule_id: "6.1.2.9"
         cis_remediation_rule_name: "Ensure rsyslog forwarding uses gtls"
         cis_remediation_initial_status: "{{ cis_initial_status | default('ERROR') }}"
+        # FAIL ma chua phe duyet -> SKIPPED (not_approved)
         cis_remediation_skip_reason: >-
           {{ 'not_approved'
              if (cis_initial_status | default('ERROR')) == 'FAIL'

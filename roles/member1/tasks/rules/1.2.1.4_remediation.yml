@@ -1,6 +1,22 @@
 ---
+# =============================================================================
+# CIS 1.2.1.4 - remediation.yml
+# Thu muc /etc/apt/trusted.gpg.d (chua khoa GPG tin cay cua APT) phai
+# thuoc root:root va quyen 0755 hoac chat hon.
+# Ly do: neu user thuong ghi duoc vao day thi co the them khoa gia ->
+# APT se tin goi phan mem doc hai.
+# -----------------------------------------------------------------------------
+# REMEDIATION: kiem tra -> neu FAIL thi chay script sua -> kiem tra lai
+# -> ghi ket qua (FIXED / ALREADY_COMPLIANT / SKIPPED / FAILED / ERROR)
+# =============================================================================
+# Toan bo quy trinh khac phuc nam trong block/rescue/always:
+#   block : kiem tra truoc -> sua (neu FAIL) -> kiem tra lai
+#   rescue: neu co task loi bat ngo -> ghi nhan loi
+#   always: luon ghi ket qua remediation vao bao cao
 - name: "1.2.1.4 | Remediate CIS rule"
   block:
+    # Dat lai bien ve gia tri mac dinh (ERROR) de khong dung nham ket qua
+    # cua rule chay truoc do
     - name: "1.2.1.4 | Reset remediation state"
       ansible.builtin.set_fact:
         gpg_dir_status: "ERROR"
@@ -9,14 +25,20 @@
         cis_rule_task_error: false
         cis_rule_task_error_msg: ""
 
+    # Audit TRUOC khi sua -> biet rule dang PASS hay FAIL
     - name: "1.2.1.4 | Check before remediation"
       ansible.builtin.include_tasks:
         file: 1.2.1.4_check.yml
 
+    # Luu trang thai ban dau (initial) de so sanh truoc / sau
     - name: "1.2.1.4 | Save initial status"
       ansible.builtin.set_fact:
         gpg_dir_initial_status: "{{ gpg_dir_status | default('ERROR') }}"
 
+    # Chay script sua (files/remediation/<rule>.sh) CHI KHI ban dau FAIL
+    # (da PASS thi khong dong vao he thong -> idempotent)
+    # failed_when: false -> tu danh gia qua rc trong report_remediation
+    # changed_when: rc=0 -> bao 'changed' khi sua thanh cong
     - name: "1.2.1.4 | Execute remediation"
       ansible.builtin.script:
         cmd: "{{ role_path }}/files/remediation/1.2.1.4.sh"
@@ -26,12 +48,15 @@
       changed_when: (gpg_dir_fix.rc | default(-1) | int) == 0
       when: gpg_dir_initial_status == 'FAIL'
 
+    # Audit LAI sau khi sua de xac nhan da dat (final status)
     - name: "1.2.1.4 | Verify after remediation"
       ansible.builtin.include_tasks:
         file: 1.2.1.4_check.yml
       when: gpg_dir_initial_status == 'FAIL'
 
+  # rescue: chi chay khi 1 task trong block loi ngoai du kien
   rescue:
+    # rescue: ghi lai thong bao loi cua task bi hong
     - name: "1.2.1.4 | Record unexpected remediation task error"
       ansible.builtin.set_fact:
         cis_rule_task_error: true
@@ -41,7 +66,10 @@
             | default('Task failure in 1.2.1.4 remediation')
           }}
 
+  # always: LUON chay (ke ca khi loi) -> rule nao cung co ket qua trong bao cao
   always:
+    # always: gui toan bo du lieu sang common/report_remediation.yml de
+    # phan loai FIXED / ALREADY_COMPLIANT / SKIPPED / FAILED / ERROR
     - name: "1.2.1.4 | Record CIS remediation result"
       ansible.builtin.include_role:
         name: common

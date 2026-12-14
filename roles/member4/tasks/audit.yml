@@ -1,25 +1,38 @@
 ---
+# =============================================================================
+# member4/tasks/audit.yml - Danh sach AUDIT cua MEMBER4 - nhom Logging
+# Goi tu playbooks/audit.yml (loop qua cis_members).
+# Automated: 6.1.1.1.1 (journald active), 6.1.2.1 (rsyslog cai), 6.1.2.2 (rsyslog enabled/active), 6.1.2.8 (rsyslog-gnutls), 6.1.2.9 (gui log qua TLS)
+# Manual   : 6.1.1.1.4 (quyen file log journald), 6.1.1.1.5 (xoay vong log journald)
+# =============================================================================
 
+# Audit rule 6.1.1.1.1: goi rules/6.1.1.1.1_audit.yml (import_tasks: nap san luc parse playbook, luon chay)
 - name: Audit CIS Rule 6.1.1.1.1
   ansible.builtin.import_tasks:
     file: rules/6.1.1.1.1_audit.yml
 
+# Audit rule 6.1.2.1: goi rules/6.1.2.1_audit.yml (import_tasks: nap san luc parse playbook, luon chay)
 - name: Audit CIS Rule 6.1.2.1
   ansible.builtin.import_tasks:
     file: rules/6.1.2.1_audit.yml
 
+# Audit rule 6.1.2.2: goi rules/6.1.2.2_audit.yml (import_tasks: nap san luc parse playbook, luon chay)
 - name: Audit CIS Rule 6.1.2.2
   ansible.builtin.import_tasks:
     file: rules/6.1.2.2_audit.yml
 
+# Audit rule 6.1.2.8: goi rules/6.1.2.8_audit.yml (import_tasks: nap san luc parse playbook, luon chay)
 - name: Audit CIS Rule 6.1.2.8
   ansible.builtin.import_tasks:
     file: rules/6.1.2.8_audit.yml
 
+# Audit rule 6.1.2.9: goi rules/6.1.2.9_audit.yml (import_tasks: nap san luc parse playbook, luon chay)
 - name: Audit CIS Rule 6.1.2.9
   ansible.builtin.import_tasks:
     file: rules/6.1.2.9_audit.yml
 
+# Dua ket qua 2 rule MANUAL cua member vao bao cao (common/manual.yml).
+# Rule manual do nguoi danh gia dua tren minh chung, khong tu dong ket luan
 - name: Load Manual CIS results
   ansible.builtin.include_role:
     name: common

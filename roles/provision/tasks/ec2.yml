@@ -1,4 +1,10 @@
 ---
+# =============================================================================
+# ROLE provision - tasks/ec2.yml
+# Tao (hoac tai su dung theo tag Name) 2 may EC2: Controller va Victim.
+# =============================================================================
+# Vong lap tao tung may theo danh sach trong group_vars/aws.yml (ten, loai, dia, key pair).
+# amazon.aws.ec2_instance la idempotent: may cung tag da ton tai thi khong tao them.
 - name: Create or reuse EC2 instances
   amazon.aws.ec2_instance:
     name: "{{ item.name }}"
@@ -56,6 +62,7 @@
 
   register: cis_ec2_results
 
+# Kiem tra moi may deu dang chay va co IP (public + private)
 - name: Validate provisioned EC2 instances
   ansible.builtin.assert:
     that:
@@ -70,6 +77,7 @@
   loop_control:
     label: "{{ item.item.name }}"
 
+# In ten, ID, IP public/private cua tung may
 - name: Display EC2 information
   ansible.builtin.debug:
     msg:

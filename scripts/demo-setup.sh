@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# =============================================================================
+# demo-setup.sh - Dung ung dung demo tren Victim (chay tren Controller)
+# Mac dinh chi Nginx; --with-wordpress them WordPress + MariaDB. Goi
+# playbooks/setup_application.yml voi cac co phe duyet tuong ung tham so.
+# Xem --help de biet tung tuy chon.
+# =============================================================================
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,6 +20,7 @@ ALWAYS_BACKUP="false"
 RUN_VERIFY="false"
 RUN_VERIFY_RESTART="false"
 
+# usage: huong dan su dung
 usage() {
     cat <<'EOF'
 Usage: CIS_TARGET=<host> CIS_TARGET_IP=<ipv4> scripts/demo-setup.sh [OPTIONS]
@@ -37,6 +44,7 @@ fail() {
     exit 1
 }
 
+# Doc tham so dong lenh
 while [[ "$#" -gt 0 ]]; do
     case "$1" in
         --nginx-only)
@@ -98,6 +106,7 @@ done
 
 cd "$PROJECT_DIR"
 
+# Kich hoat venv Ansible va kiem tra cong cu can thiet, bien CIS_TARGET/CIS_TARGET_IP
 if [[ -f "$VENV_DIR/bin/activate" ]]; then
     # shellcheck source=/dev/null
     source "$VENV_DIR/bin/activate"
@@ -111,6 +120,7 @@ command -v python3 >/dev/null 2>&1 || fail "python3 not found"
 [[ "$CIS_TARGET" =~ ^[a-zA-Z0-9-]+$ ]] || fail "Invalid CIS_TARGET name"
 [[ -f "$INVENTORY" ]] || fail "Inventory not found: $INVENTORY"
 
+# File mat khau: phai la file thuong, KHONG duoc nam trong Git, quyen khong qua 600
 if [[ -n "$SECRETS_FILE" ]]; then
     [[ -f "$SECRETS_FILE" && ! -L "$SECRETS_FILE" ]] || fail "Secrets file must be an existing regular file: $SECRETS_FILE"
     if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -124,6 +134,9 @@ if [[ -n "$SECRETS_FILE" ]]; then
     fi
 fi
 
+# Kiem tra an toan truoc khi chay (doc inventory bang ansible-inventory, xu ly bang Python):
+#   - nhom victim chi co DUNG 1 may = CIS_TARGET, IP khop CIS_TARGET_IP (tranh chay nham may)
+#   - lenh phai chay tren chinh Controller (IP member4_tls_target la IP cua may nay)
 ansible-inventory -i "$INVENTORY" --list |
     python3 -c '
 import ipaddress
@@ -155,6 +168,7 @@ assert host.get("member4_tls_target") in local_ips, \
 print("[PASS] Controller and Victim validated")
 ' "$CIS_TARGET" "$CIS_TARGET_IP"
 
+# Bien truyen cho playbook (moi co rui ro deu mac dinh false)
 EXTRA_ARGS=(
     -e "cis_application_setup_approved=true"
     -e "cis_application_require_private_host=true"
@@ -179,6 +193,7 @@ ansible-playbook \
     --limit "$CIS_TARGET" \
     "${EXTRA_ARGS[@]}"
 
+# Tuy chon: chay demo-verify.sh ngay sau khi dung xong
 if [[ "$RUN_VERIFY" == "true" ]]; then
     if [[ "$RUN_VERIFY_RESTART" == "true" ]]; then
         bash "$PROJECT_DIR/scripts/demo-verify.sh" --inventory "$INVENTORY" restart

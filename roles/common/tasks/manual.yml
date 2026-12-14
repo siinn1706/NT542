@@ -1,9 +1,17 @@
 ---
+# =============================================================================
+# manual.yml - DUA KET QUA 2 RULE MANUAL cua 1 member vao bao cao audit
+# Rule manual do NGUOI danh gia ket luan dua tren minh chung (playbooks/evidence.yml).
+# Ket luan duoc scripts/manual.py doc va kiem tra rang buoc voi dung bo minh chung
+# (dung host, dung IP, dung lan thu thap) roi moi dua vao bao cao.
+# =============================================================================
+# Nap file roles/<member>/vars/manual_results.yml (danh sach rule manual cua member)
 - name: Load manual assessment results
   ansible.builtin.include_vars:
     file: "{{ playbook_dir }}/../roles/{{ cis_member }}/vars/{{ cis_manual_results_file | default('manual_results.yml') }}"
     name: cis_manual_data
 
+# File phai co dang: <member>_manual_results: { <rule_id>: ... }
 - name: Validate manual results structure
   ansible.builtin.assert:
     that:
@@ -13,6 +21,9 @@
       - cis_manual_data[cis_member ~ '_manual_results'] is mapping
     fail_msg: "Invalid manual assessment file structure for {{ cis_member }}"
 
+# Goi scripts/manual.py tren controller voi host, IP va ten lan thu thap
+# minh chung (bien moi truong CIS_EVIDENCE_RUN). Script tra ve JSON ket luan
+# da duoc xac minh; neu chua co danh gia -> PENDING
 - name: Verify decisions against the selected evidence run
   ansible.builtin.command:
     argv:
@@ -27,6 +38,7 @@
   check_mode: false
   register: manual_review
 
+# Parse JSON, chi giu cac rule thuoc member hien tai
 - name: Extract manual results
   ansible.builtin.set_fact:
     cis_manual_entries: >-
@@ -36,6 +48,7 @@
       }}
     cis_manual_normalized: []
 
+# Moi member phai co dung 2 rule manual
 - name: Validate manual entry count
   ansible.builtin.assert:
     that:
@@ -44,6 +57,8 @@
       Expected {{ cis_expected_manual_per_member | default(2) }} manual entries for {{ cis_member }},
       got {{ cis_manual_entries | length }}
 
+# Chuan hoa moi rule thanh {id, name, status, reason}
+# (chap nhan ca dang rut gon "rule: PASS" lan dang day du dict)
 - name: Normalize manual results
   ansible.builtin.set_fact:
     cis_manual_normalized: >-
@@ -71,6 +86,7 @@
   loop_control:
     loop_var: manual_rule
 
+# Status chi duoc la PASS / FAIL / ERROR / PENDING
 - name: Validate manual results
   ansible.builtin.assert:
     that:
@@ -81,6 +97,7 @@
   loop_control:
     loop_var: manual_rule
 
+# Ghi tung rule vao kho ket qua chung voi type = Manual
 - name: Record manual results
   ansible.builtin.include_tasks:
     file: record_result.yml
@@ -98,6 +115,7 @@
     cis_record_reason: "{{ manual_rule.reason }}"
     cis_record_extra: {}
 
+# In ket qua dang [STATUS] rule_id
 - name: Display CIS manual result
   ansible.builtin.debug:
     msg: "[{{ manual_rule.status }}] {{ manual_rule.id }}"

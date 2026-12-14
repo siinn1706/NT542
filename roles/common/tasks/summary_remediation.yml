@@ -1,4 +1,10 @@
 ---
+# =============================================================================
+# summary_remediation.yml - TONG KET lan REMEDIATION (chay trong 'always')
+# Giong summary.yml nhung dem theo trang thai remediation:
+#   FIXED / ALREADY_COMPLIANT / SKIPPED / FAILED / ERROR
+# =============================================================================
+# Lay du lieu va danh sach rule mong doi (tat ca, hoac 1 rule neu chay rieng)
 - name: Calculate CIS remediation report statistics
   ansible.builtin.set_fact:
     _cis_rem_sum_results: "{{ cis_remediation_results | default([]) }}"
@@ -18,6 +24,8 @@
       }}
     _cis_rem_sum_member_mismatches: []
 
+# Dem theo canonical_status, kiem tra trung lap, status la,
+# SKIPPED thieu ly do, rule thieu / du so voi mong doi
 - name: Compute CIS remediation report counts and integrity checks
   ansible.builtin.set_fact:
     cis_rem_total: "{{ _cis_rem_sum_results | length }}"
@@ -85,6 +93,7 @@
         else []
       }}
 
+# Che do du phong: moi member phai co dung 5 ket qua remediation
 - name: Check per-member CIS remediation coverage
   ansible.builtin.set_fact:
     _cis_rem_sum_member_mismatches: >-
@@ -104,6 +113,7 @@
         | list | length
       ) != (cis_expected_automated_per_member | default(5) | int)
 
+# Bao cao day du khi moi chi so toan ven deu dat
 - name: Compute CIS remediation report completeness
   ansible.builtin.set_fact:
     cis_rem_complete: >-
@@ -135,6 +145,7 @@
         )
       }}
 
+# In bang tong ket remediation
 - name: Display CIS remediation summary
   ansible.builtin.debug:
     msg: >-
@@ -159,6 +170,7 @@
         )
       }}
 
+# In ban tong ket co cau truc cho callback plugin
 - name: Record CIS summary state
   ansible.builtin.debug:
     msg:
@@ -182,10 +194,12 @@
       duplicate_ids: "{{ _cis_rem_sum_dup_ids | int }}"
       invalid_statuses: "{{ _cis_rem_sum_invalid_statuses | int }}"
 
+# Danh dau da tong ket xong
 - name: Mark CIS remediation summary emitted
   ansible.builtin.set_fact:
     cis_summary_emitted: true
 
+# FAIL playbook neu bao cao khong day du
 - name: Validate CIS remediation report completeness
   ansible.builtin.assert:
     that:
@@ -197,6 +211,7 @@
       unexpected={{ cis_rem_unexpected_ids }}, member_mismatches={{ _cis_rem_sum_member_mismatches }}.
     success_msg: "CIS remediation report completeness verified."
 
+# FAIL playbook neu con rule FAILED (sua khong duoc) hoac ERROR
 - name: Validate CIS remediation execution outcome
   ansible.builtin.assert:
     that:

@@ -1,3 +1,10 @@
+# =============================================================================
+# dashboard.py - Tao trang HTML so sanh TRUOC / SAU hardening tu 2 log cis_report
+# Cach dung: python3 scripts/dashboard.py <log_truoc> <log_sau> <file_html_ra>
+#            [--initial log_verify_initial] [--final log_verify_final]
+# Kiem tra chat che log dau vao (dung 1 host, khong bi ngat, du 28 rule, so dem
+# khop) roi ve bang: ty le PASS/28, so rule tu dong dat /20, thu cong /8, va tung rule.
+# =============================================================================
 """Render a private, offline comparison from two complete cis_report logs."""
 import argparse
 import csv
@@ -9,6 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# load: doc 1 log ket qua (bo ma mau ANSI), lay trang thai tung rule;
+# bao loi neu log thieu/ghep nhieu lan chay/rule la/rule tu dong ma PENDING/so dem lech
 def load(path, controls):
     text = re.sub(r"\x1b\[[0-9;]*m", "", path.read_text())
     hosts = re.findall(r"^Host: (\S+)\s*$", text, re.M)
@@ -30,6 +39,7 @@ def load(path, controls):
     return hosts[0], rows
 
 
+# health: tom tat log verify_application (ung dung con chay khong)
 def health(path):
     if not path:
         return "Chưa có log"
@@ -41,6 +51,8 @@ def health(path):
     )) or "Chưa có bằng chứng dịch vụ"
 
 
+# main: doc controls.csv (28 rule), nap 2 log, dung HTML (escape du lieu chong chen ma),
+# ghi file moi (che do 'x' -> khong ghi de)
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("before", "after", "output"):

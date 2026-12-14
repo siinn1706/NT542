@@ -1,4 +1,10 @@
 ---
+# =============================================================================
+# re_audit.yml - AUDIT LAI sau khi da remediation
+# Tai su dung nguyen audit.yml, chi dat them bien cis_action=re_audit de bao cao
+# ghi ro day la lan kiem tra lai (so sanh truoc/sau khi khac phuc).
+# Cach chay: ansible-playbook playbooks/re_audit.yml
+# =============================================================================
 - name: Re-audit CIS Benchmark
   ansible.builtin.import_playbook: audit.yml
   vars:

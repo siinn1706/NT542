@@ -1,16 +1,28 @@
 ---
+# =============================================================================
+# destroy.yml - XOA (terminate) 2 EC2 cua project tren AWS
+# Chay tren may local (WSL), goi AWS API. Cach chay:
+#   ansible-playbook playbooks/destroy.yml
+# Co nhieu lop bao ve de khong xoa nham may khac:
+#   - loc theo tag Project/ManagedBy/Name + VPC
+#   - toi da 2 may
+#   - bat nguoi dung go chu DESTROY de xac nhan
+# =============================================================================
 - name: Destroy CIS Benchmark EC2 instances
   hosts: localhost
-  connection: local
+  connection: local      # khong SSH, chay ngay tren may local
   gather_facts: false
 
   vars_files:
-    - ../group_vars/aws.yml
+    - ../group_vars/aws.yml   # region, vpc, project_name...
 
   vars:
+    # Dung dung python dang chay ansible-playbook (co boto3)
     ansible_python_interpreter: "{{ ansible_playbook_python }}"
 
   tasks:
+    # Tim EC2 khop TAT CA dieu kien: dung tag project, do Ansible tao,
+    # ten la cis-victim/cis-controller, nam trong VPC cua lab, chua bi xoa
     - name: Find CIS Benchmark instances
       amazon.aws.ec2_instance_info:
         region: "{{ aws_region }}"
@@ -28,6 +40,7 @@
             - stopped
       register: destroy_targets
 
+    # In ra danh sach may se bi xoa de nguoi dung nhin truoc khi xac nhan
     - name: Display instances selected for destruction
       ansible.builtin.debug:
         msg:
@@ -38,16 +51,19 @@
       loop_control:
         label: "{{ item.tags.Name }}"
 
+    # Khong co may nao -> ket thuc som, khong lam gi
     - name: Stop if no matching instances exist
       ansible.builtin.meta: end_play
       when: destroy_targets.instances | length == 0
 
+    # Hon 2 may la bat thuong (co the loc sai) -> huy, an toan
     - name: Validate number of instances
       ansible.builtin.assert:
         that:
           - destroy_targets.instances | length <= 2
         fail_msg: "Unexpected number of instances. Destruction cancelled."
 
+    # Dung lai cho nguoi dung go chu DESTROY
     - name: Request destruction confirmation
       ansible.builtin.pause:
         prompt: "Type DESTROY to permanently terminate the listed instances"
@@ -59,6 +75,7 @@
           - destroy_confirmation.user_input == "DESTROY"
         fail_msg: "Destruction cancelled."
 
+    # state: absent = terminate; cho toi da 10 phut cho AWS xoa xong
     - name: Terminate CIS Benchmark instances
       amazon.aws.ec2_instance:
         region: "{{ aws_region }}"
@@ -70,6 +87,7 @@
         wait: true
         wait_timeout: 600
 
+    # Ghi lai inventory chi con localhost (IP cu khong con dung nua)
     - name: Reset local inventory
       ansible.builtin.copy:
         dest: "{{ playbook_dir }}/../inventory/hosts.ini"

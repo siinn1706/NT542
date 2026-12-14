@@ -1,4 +1,14 @@
 ---
+# =============================================================================
+# CIS 6.1.2.1 - check.yml
+# Goi rsyslog phai duoc cai dat (dung de luu / chuyen tiep log).
+# -----------------------------------------------------------------------------
+# CHECK: chay script audit tren Victim va ket luan PASS/FAIL/ERROR.
+# Duoc dung lai o ca audit va remediation (kiem tra truoc va sau khi sua)
+# =============================================================================
+# Copy va chay script audit tren Victim (chi doc).
+# Quy uoc ma thoat cua script: 0 = PASS, 1 = FAIL, khac = ERROR
+# failed_when: false -> rc=1 khong lam dung playbook
 - name: Run CIS 6.1.2.1 audit script
   ansible.builtin.script:
     cmd: "{{ role_path }}/files/audit/6.1.2.1.sh"
@@ -8,6 +18,8 @@
   failed_when: false
   check_mode: false
 
+# Dat thong tin rule va KET LUAN theo rc: 0 -> PASS, 1 -> FAIL, khac -> ERROR
+# cis_rule_actual = stdout cua script (hoac stderr neu rong) de dua vao bao cao
 - name: Evaluate CIS 6.1.2.1
   ansible.builtin.set_fact:
     cis_rule_id: "6.1.2.1"

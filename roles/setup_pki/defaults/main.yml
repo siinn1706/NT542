@@ -1,4 +1,9 @@
 ---
+# =============================================================================
+# ROLE setup_pki - defaults
+# Ten CA, han CA (3650 ngay) va chung chi (365 ngay), ten/IP may chu log lay tu
+# bien member4_tls_peer / member4_tls_target cua Victim.
+# =============================================================================
 cis_pki_setup_approved: false
 
 cis_pki_dir: /etc/cis-log-pki

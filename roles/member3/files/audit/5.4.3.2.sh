@@ -1,15 +1,43 @@
 #!/usr/bin/env bash
+# =============================================================================
+# AUDIT CIS 5.4.3.2 - Dat thoi gian tu dong dang xuat shell (TMOUT)
+# Yeu cau CIS: bien TMOUT duoc dat <= 900 giay (15 phut), readonly (nguoi dung khong
+# tu tat duoc) va export, cho MOI shell dang nhap (ca sh/dash va bash).
+# Vi sao phuc tap: TMOUT co the bi dat/ghi de/unset o nhieu file (/etc/profile,
+# /etc/bash.bashrc, /etc/profile.d/*.sh) theo thu tu nap; dat trong if hoac dung cu
+# phap chi bash co trong file dung chung cho sh se khong co tac dung that.
+# -> script phan tich cu phap tung file (AWK) roi mo phong thu tu nap.
+# Output: 'File=..., TMOUT=..., Readonly=..., Export=...[, Issues=...]'
+# exit 0 = PASS, 1 = FAIL, 2 = ERROR (khong doc/phan tich duoc file)
+# =============================================================================
 # CIS 5.4.3.2 - Ensure default user shell timeout is configured (audit)
 
+# Khong dung -e: tu kiem soat ma thoat. nullglob: glob khong khop -> mang rong
 set -uo pipefail
 export LC_ALL=C
 shopt -s nullglob
 
+# Gioi han tren CIS: 900 giay. CIS_TMOUT_ROOT: thu muc goc gia lap khi test
 TMOUT_MAX=900
 root="${CIS_TMOUT_ROOT:-}"
 root="${root%/}"
 
+# Nap ma nguon chuong trinh awk vao bien TMOUT_AWK (here-doc co nhay -> khong
+# mo rong bien). '|| true' vi read -d '' luon tra ve 1 khi gap het du lieu.
 IFS= read -r -d '' TMOUT_AWK <<'AWK_EOF' || true
+# ===================== CHUONG TRINH AWK (TMOUT_AWK) =====================
+# Day la mot bo phan tich cu phap shell thu nho viet bang awk.
+# Muc dich: doc tung file khoi dong shell va tim MOI cau lenh lien quan TMOUT
+# (gan gia tri, readonly, export, unset, declare/typeset...) mot cach CHINH XAC:
+#   - bo qua noi dung trong chuoi '...' / "...", comment #, here-doc
+#   - ghep dong noi tiep bang dau \
+#   - tach cau lenh theo ; && || |
+#   - theo doi do sau if/for/while/case/{ }/( ) de biet lenh co nam trong dieu kien khong
+# Ket qua in ra dang dong 'EVENT<TAB>file<TAB>phase<TAB>dong<TAB>loai<TAB>gia_tri<TAB>cu_phap<TAB>co_dieu_kien<TAB>an_toan'
+# va cuoi file 1 dong 'FILE_META<TAB>file<TAB>co_lenh_khac_TMOUT'.
+# Ly do khong dung grep don gian: grep se nham comment, chuoi, lenh trong if...
+# =========================================================================
+# BEGIN: khoi tao cac bien trang thai cua bo phan tich
 BEGIN {
     in_heredoc = 0
     heredoc_strip = 0
@@ -33,6 +61,8 @@ BEGIN {
     file_has_non_tmout = 0
 }
 
+# parse_heredoc_delim: doc ky hieu ket thuc here-doc sau '<<' (ho tro '<<-' va
+# ky hieu co nhay) de cac dong ben trong here-doc duoc bo qua, khong bi hieu nham la lenh
 function parse_heredoc_delim(s, pos,    len, ch, strip, delim, q, started) {
     len = length(s)
     strip = 0
@@ -79,6 +109,9 @@ function parse_heredoc_delim(s, pos,    len, ch, strip, delim, q, started) {
     return pos - 1
 }
 
+# split_segments: cat 1 dong lenh logic thanh cac doan theo ; & && || |
+# (ton trong nhay don/kep, backtick, $( ) ). op_flags["chain"]=1 neu co && || |
+# -> TMOUT nam trong chuoi lenh co dieu kien thi khong chac chan duoc ap dung
 function split_segments(line, segs, op_flags,    i, n, ch, ch2, ch3, sq, dq, paren_d, bt, cur, n_segs) {
     split("", segs)
     split("", op_flags)
@@ -170,6 +203,8 @@ function split_segments(line, segs, op_flags,    i, n, ch, ch2, ch3, sq, dq, par
     return n_segs
 }
 
+# tokenize_seg: tach 1 doan lenh thanh cac tu (token), danh dau tu nao co
+# phan dong ($var, $(...)) va tu nao nam trong dau nhay
 function tokenize_seg(seg, tok, tok_dyn, tok_quoted,    i, n, ch, sq, dq, cur, dyn, qflag, in_tok, nw) {
     split("", tok)
     split("", tok_dyn)
@@ -230,6 +265,7 @@ function tokenize_seg(seg, tok, tok_dyn, tok_quoted,    i, n, ch, sq, dq, cur, d
     return nw
 }
 
+# add_ev: luu 1 su kien TMOUT vao mang tam (in ra sau khi phan tich xong dong)
 function add_ev(phase, lineno, kind, val, syntax, cond) {
     ev_cnt++
     ev_phase[ev_cnt] = phase
@@ -240,6 +276,10 @@ function add_ev(phase, lineno, kind, val, syntax, cond) {
     ev_cond[ev_cnt] = cond
 }
 
+# emit_assign: phan loai phep gan TMOUT=<gia tri>:
+#   ASSIGN          : so nguyen hop le
+#   ASSIGN_DYNAMIC  : gia tri tinh luc chay ($x, $(...)) -> khong kiem chung duoc
+#   ASSIGN_INVALID  : rong hoac chu (vd TMOUT=abc)
 function emit_assign(phase, lineno, rhs, dyn, syntax, cond) {
     if (dyn) {
         add_ev(phase, lineno, "ASSIGN_DYNAMIC", "DYNAMIC", syntax, cond)
@@ -252,6 +292,15 @@ function emit_assign(phase, lineno, rhs, dyn, syntax, cond) {
     }
 }
 
+# analyze_segment: phan tich 1 doan lenh:
+#   - cap nhat do sau if/for/while/case/{ }/( ) (lenh trong khoi -> co dieu kien)
+#   - nhan dien khoi 'for i in /etc/profile.d/*.sh' trong /etc/profile de biet lenh TMOUT
+#     nam TRUOC hay SAU khi profile.d duoc nap (phase MAIN / AFTER_PROFILED)
+#   - nhan dien: TMOUT=..., readonly/export/declare/typeset/local [-r -x +x] TMOUT,
+#     unset TMOUT, eval ... -> sinh su kien READONLY / EXPORT / UNEXPORT / UNSET /
+#     DECLARE_ONLY / AMBIGUOUS ...
+#   - danh dau cu phap 'bash_only' (vd declare/typeset) vi /etc/profile dung chung
+#     cho ca sh (dash) -> cu phap rieng bash se loi o dash
 function analyze_segment(seg, lineno, has_chain,    nw, tok, tok_dyn, tok_quoted, idx, t, cur_depth, cond, phase, eq_pos, lhs, rhs, j, k, f_ch, syntax, fl_p, fl_n, fl_f, fl_r, fl_x, fl_pr, fl_px, has_cmd, rest, w, var_name, is_assign_word) {
     sub(/^[ \t]+/, "", seg)
     sub(/[ \t]+$/, "", seg)
@@ -550,6 +599,10 @@ function analyze_segment(seg, lineno, has_chain,    nw, tok, tok_dyn, tok_quoted
     line_has_non_tmout = 1
 }
 
+# analyze_logical_line: xu ly 1 dong logic (da ghep dong noi tiep):
+# tach doan -> phan tich tung doan -> in cac EVENT.
+# line_safe=1 khi dong don gian (1 dong, khong long trong khoi, khong chuoi lenh,
+# khong co lenh khac) -> remediation chi duoc phep tu dong comment nhung dong an toan nay
 function analyze_logical_line(line_buf, lineno, multiline,    segs, op_flags, n_segs, s, line_safe, i) {
     ev_cnt = 0
     line_has_non_tmout = 0
@@ -567,6 +620,11 @@ function analyze_logical_line(line_buf, lineno, multiline,    segs, op_flags, n_
 }
 
 {
+    # Khoi chinh: chay cho MOI dong cua file dau vao
+    #   - dang trong here-doc -> bo qua toi khi gap ky hieu ket thuc
+    #   - duyet tung ky tu: theo doi nhay don/kep, cat bo comment #, nhan dien '<<'
+    #   - dong ket thuc bang \ hoac chuoi chua dong -> ghep voi dong sau (buf)
+    #   - du 1 dong logic -> analyze_logical_line
     line = $0
     sub(/\r$/, "", line)
 
@@ -680,6 +738,7 @@ function analyze_logical_line(line_buf, lineno, multiline,    segs, op_flags, n_
     }
 }
 
+# END: xu ly phan con lai trong buf va in FILE_META (file co lenh nao khac TMOUT khong)
 END {
     if (buf != "") {
         analyze_logical_line(buf, start_lineno, was_multiline)
@@ -688,12 +747,17 @@ END {
 }
 AWK_EOF
 
+# ===================== PHAN BASH: THU THAP FILE =====================
+# Thu muc /etc/profile.d ton tai ma khong doc duoc -> ERROR
 profile_d_dir="${root}/etc/profile.d"
 if [[ -d "$profile_d_dir" && ( ! -r "$profile_d_dir" || ! -x "$profile_d_dir" ) ]]; then
     echo "Unable to read $profile_d_dir"
     exit 2
 fi
 
+# Danh sach file khoi dong shell can kiem tra:
+#   /etc/profile, /etc/bash.bashrc, /etc/bashrc (neu co) + /etc/profile.d/*.sh (sap xep A-Z
+#   dung thu tu shell nap). Bo qua symlink hong; file khong doc duoc -> ERROR.
 candidate_files=()
 sorted_profile_d=()
 for f in "${root}/etc/profile" "${root}/etc/bash.bashrc" "${root}/etc/bashrc"; do
@@ -728,6 +792,8 @@ if [[ -d "$profile_d_dir" ]]; then
     fi
 fi
 
+# Chay bo phan tich AWK tren tung file, gom tat ca dong EVENT vao all_events.
+# is_profile=1 rieng cho /etc/profile (de nhan biet vong nap profile.d).
 all_events=()
 for f in "${candidate_files[@]}"; do
     is_profile=0
@@ -744,11 +810,21 @@ for f in "${candidate_files[@]}"; do
     done <<< "$parse_out"
 done
 
+# Khong file nao nhac toi TMOUT -> FAIL ngay
 if (( ${#all_events[@]} == 0 )); then
     echo "TMOUT=not configured"
     exit 1
 fi
 
+# eval_tmout_chain: MO PHONG thu tu shell nap file khi dang nhap de tinh gia tri
+# TMOUT cuoi cung, voi 2 che do:
+#   posix: sh/dash dang nhap -> /etc/profile -> profile.d/*.sh -> phan sau cua /etc/profile
+#   bash : them /etc/bash.bashrc va /etc/bashrc
+# Duyet cac EVENT theo dung thu tu do va ap dung:
+#   ASSIGN -> gan gia tri (ngoai 1..900 thi ghi loi); READONLY/EXPORT -> bat co;
+#   UNSET/UNEXPORT -> loi; gan lai sau readonly -> xung dot; co dieu kien/dong -> loi
+# Ket thuc: yeu cau TMOUT da gan, 1..900, readonly va export trong ca 2 che do.
+# Dung 'local -n' (nameref) de tra nhieu ket qua ra bien cua noi goi.
 eval_tmout_chain() {
     local mode="$1"
     local -n out_issues="$2"
@@ -870,17 +946,20 @@ eval_tmout_chain() {
     fi
 }
 
+# Danh gia rieng cho shell POSIX va bash
 posix_issues=(); posix_val=""; posix_ro=0; posix_exp=0; posix_file=""
 bash_issues=(); bash_val=""; bash_ro=0; bash_exp=0; bash_file=""
 
 eval_tmout_chain "posix" posix_issues posix_val posix_ro posix_exp posix_file
 eval_tmout_chain "bash" bash_issues bash_val bash_ro bash_exp bash_file
 
+# Ca 2 khong co van de -> PASS
 if (( ${#posix_issues[@]} == 0 && ${#bash_issues[@]} == 0 )); then
     echo "File=${posix_file}, TMOUT=${posix_val}, Readonly=true, Export=true"
     exit 0
 fi
 
+# Gop danh sach loi cua 2 che do, loai trung, in 1 dong ket qua FAIL
 combined_issues=()
 for iss in "${posix_issues[@]+"${posix_issues[@]}"}" "${bash_issues[@]+"${bash_issues[@]}"}"; do
     dup=0

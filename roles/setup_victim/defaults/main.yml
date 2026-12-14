@@ -1,4 +1,8 @@
 ---
+# =============================================================================
+# ROLE setup_victim - defaults
+# =============================================================================
+# Goi can cai tren Victim de chay cac rule CIS
 victim_packages:
   - openssh-server
   - ufw
@@ -6,6 +10,7 @@ victim_packages:
   - ca-certificates
   - openssl
 
+# Dich vu se duoc in trang thai de kiem tra
 victim_services:
   - ssh.service
   - ssh.socket

@@ -1,4 +1,12 @@
 ---
+# =============================================================================
+# ROLE provision - tasks/security_group.yml
+# Tao Security Group (tuong lua cap AWS) cho lab theo nguyen tac toi thieu:
+#   - inbound SSH (22) CHI tu IP cua may ca nhan (ssh_allowed_cidrs)
+#   - giua cac may cung SG: chi SSH (22) va syslog TLS (6514)
+# purge_rules=false: khong xoa rule nguoi dung da them tay.
+# =============================================================================
+# Tao SG (hoac dung lai neu da co cung ten): mo SSH tu IP ca nhan, outbound mo het
 - name: Create or reuse CIS Benchmark Security Group
   amazon.aws.ec2_security_group:
     name: "{{ aws_security_group_name }}"
@@ -28,6 +36,8 @@
 
   register: cis_security_group
 
+# Them rule noi bo: may trong cung SG duoc SSH va gui log TLS (6514) cho nhau
+# (Controller SSH vao Victim de chay Ansible; Victim gui log ve Controller)
 - name: Configure internal communication
   amazon.aws.ec2_security_group:
     name: "{{ aws_security_group_name }}"
@@ -48,10 +58,12 @@
     purge_rules_egress: false
     purge_tags: false
 
+# Luu group_id de task tao EC2 gan vao
 - name: Save Security Group ID
   ansible.builtin.set_fact:
     cis_security_group_id: "{{ cis_security_group.group_id }}"
 
+# In thong tin SG de kiem tra
 - name: Display Security Group information
   ansible.builtin.debug:
     msg:

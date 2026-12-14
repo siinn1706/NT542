@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
+# =============================================================================
+# REMEDIATION CIS 3.3.1.3 - Dat net.ipv4.conf.default.forwarding = 0
+# Co che an toan: moi file truoc khi sua deu duoc backup; neu bat ky buoc nao
+# loi thi trap EXIT tu dong ROLLBACK ve trang thai cu.
+# Rule nay KHONG co tham so lien ket (l_linked_option rong), chi sua dung 1 key.
+# =============================================================================
 
+# Che do an toan cua bash: loi la dung (ket hop trap rollback ben duoi)
 set -euo pipefail
 
 export LC_ALL=C
 
+# Tham so can sua, gia tri dich (0) va ma rule (dung dat ten thu muc backup)
 l_option="net.ipv4.conf.default.forwarding"
 l_value="0"
 l_rule_id="3.3.1.3"
@@ -11,6 +19,7 @@ l_rule_id="3.3.1.3"
 l_linked_option=""
 l_root="${CIS_TEST_ROOT:-}"
 
+# Chay that bat buoc la root; CIS_TEST_ROOT chi dung khi test
 if [[ -n "$l_root" ]]; then
     l_root="${l_root%/}"
     if [[ -z "$l_root" || ! -d "$l_root" ]]; then
@@ -22,6 +31,7 @@ elif [[ "$EUID" -ne 0 ]]; then
     exit 2
 fi
 
+# Kiem tra du cac lenh can dung truoc khi thay doi bat cu gi
 for cmd in awk cmp cp mktemp readlink install; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
         echo "ERROR: Required command not found: $cmd" >&2
@@ -29,6 +39,7 @@ for cmd in awk cmp cp mktemp readlink install; do
     fi
 done
 
+# Tim lenh sysctl va systemd-sysctl (test co the thay bang ban gia lap)
 l_sysctl_bin="${CIS_SYSCTL_BIN:-}"
 if [[ -z "$l_sysctl_bin" ]]; then
     l_sysctl_bin="$(command -v sysctl 2>/dev/null || true)"
@@ -54,11 +65,14 @@ if [[ -z "$l_systemdsysctl" || ! -x "$l_systemdsysctl" ]]; then
     exit 2
 fi
 
+# File cau hinh dich cua nhom rule forwarding: /etc/sysctl.d/60-ipv4_sysctl.conf
+# (dung chung cho 3.3.1.1-3.3.1.3; moi rule chi sua dong cua minh)
 CONFIG_DIR="${l_root}/etc/sysctl.d"
 CONFIG_FILE="${CONFIG_DIR}/60-ipv4_sysctl.conf"
 
 mkdir -p "$CONFIG_DIR" "${l_root}/var/backups"
 
+# Chong symlink / file khong hop le
 if [[ -L "$CONFIG_FILE" ]]; then
     echo "ERROR: Configuration file is a symbolic link: $CONFIG_FILE" >&2
     exit 2
@@ -69,6 +83,7 @@ if [[ -e "$CONFIG_FILE" && ! -f "$CONFIG_FILE" ]]; then
     exit 2
 fi
 
+# Luu gia tri runtime ban dau (de rollback neu that bai)
 l_initial_runtime_raw="$("$l_sysctl_bin" -n "$l_option" 2>/dev/null)" || {
     echo "ERROR: Cannot read initial runtime sysctl $l_option" >&2
     exit 2
@@ -84,6 +99,7 @@ resolve_in_root() {
     fi
 }
 
+# Bo tien to CIS_TEST_ROOT khoi duong dan (de so sanh duong dan logic)
 strip_root_prefix() {
     local path="$1"
     if [[ -n "$l_root" && "$path" == "$l_root/"* ]]; then
@@ -93,6 +109,9 @@ strip_root_prefix() {
     fi
 }
 
+# Thu thap danh sach file sysctl theo thu tu nap (giong script audit):
+# --cat-config -> /etc/sysctl.conf -> file IPT_SYSCTL cua UFW (cuoi cung).
+# Dung 'local -n' (nameref) de tra ket qua vao 2 mang truyen vao.
 collect_sysctl_files() {
     local -n out_files=$1
     local -n out_resolved=$2
@@ -173,6 +192,8 @@ collect_sysctl_files() {
     fi
 }
 
+# Tao ban sao file vao tmp, trong do dong dat tham so (hoac tham so lien ket)
+# voi gia tri SAI se bi comment bang tien to '# CIS: ' (khong xoa -> truy vet duoc)
 comment_conflicts_to_tmp() {
     local src_file="$1" dst_tmp="$2"
     awk -v target="$l_option" -v linked="$l_linked_option" -v expected="$l_value" '
@@ -209,17 +230,20 @@ comment_conflicts_to_tmp() {
     ' "$src_file" > "$dst_tmp"
 }
 
+# Tao thu muc backup rieng tu (700) trong /var/backups va luu runtime cu
 BACKUP_DIR="$(mktemp -d "${l_root}/var/backups/cis-${l_rule_id}.XXXXXXXX")"
 chmod 700 "$BACKUP_DIR"
 mkdir -p "$BACKUP_DIR/files"
 printf '%s\n' "$l_initial_runtime" > "$BACKUP_DIR/runtime-before.txt"
 
 tmp_file="$(mktemp)"
+# Bien dieu khien rollback + danh sach file da backup / da tao moi
 ROLLBACK_ARMED=0
 declare -a a_backed_up_src=()
 declare -a a_backed_up_dst=()
 declare -a a_created_files=()
 
+# Backup 1 file (giu cay thu muc, quyen) truoc khi sua; moi file 1 lan
 backup_once() {
     local file="$1" existing rel dst
     for existing in "${a_backed_up_src[@]}"; do
@@ -234,6 +258,9 @@ backup_once() {
     a_backed_up_dst+=("$dst")
 }
 
+# Ham ROLLBACK (gan vao trap EXIT): neu script thoat giua chung khi da 'armed'
+# thi chep lai file backup, xoa file moi tao, tra runtime ve gia tri cu.
+# => he thong khong bao gio bi bo lai o trang thai sua nua chung
 rollback() {
     local rc=$?
     local i
@@ -251,14 +278,21 @@ rollback() {
     return "$rc"
 }
 
+# Moi lan script thoat (ke ca do loi set -e) deu goi rollback
 trap rollback EXIT
 
 a_files=()
 a_resolved=()
 collect_sysctl_files a_files a_resolved
 
+# Tu day tro di neu loi se tu dong rollback
 ROLLBACK_ARMED=1
 
+# BUOC 1: xu ly dong xung dot trong moi file:
+# - File cua vendor (/usr/lib/sysctl.d, /lib/sysctl.d): KHONG sua truc tiep
+#   (bi ghi de khi cap nhat goi) -> tao file 'shadow' CUNG TEN trong /etc/sysctl.d,
+#   systemd uu tien file /etc cung ten nen file vendor bi thay the
+# - File khac (/etc/...): backup roi comment dong sai
 # Comment out conflicting definitions (shadow vendor paths under /usr/lib|/lib instead of mutating them)
 for l_file in "${a_files[@]}"; do
     [[ -r "$l_file" ]] || {
@@ -304,6 +338,8 @@ for l_file in "${a_files[@]}"; do
     fi
 done
 
+# BUOC 2: ghi file 60-ipv4_sysctl.conf: xoa moi dong cu cua tham so va them
+# 1 dong '<tham so> = 0' o cuoi (tao moi voi quyen 0644 neu chua co)
 # Ensure target persistent configuration file contains exact setting without sibling .bak files
 if [[ ! -e "$CONFIG_FILE" ]]; then
     install -m 0644 /dev/null "$CONFIG_FILE"
@@ -344,6 +380,8 @@ if ! cmp -s "$CONFIG_FILE" "$tmp_file"; then
     cat "$tmp_file" > "$CONFIG_FILE"
 fi
 
+# BUOC 3: nap lai cau hinh giong luc boot (systemd-sysctl + sysctl -p
+# /etc/sysctl.conf) de runtime nhan gia tri moi; flush route cache
 # Reload persistent sysctl configuration as systemd and sysctl --system do
 if ! "$l_systemdsysctl"; then
     echo "ERROR: systemd-sysctl reload failed" >&2
@@ -359,6 +397,7 @@ fi
 
 "$l_sysctl_bin" -w net.ipv4.route.flush=1 >/dev/null 2>&1 || true
 
+# BUOC 4: kiem tra runtime = gia tri mong doi
 # Verify runtime configuration
 l_runtime_after_raw="$("$l_sysctl_bin" -n "$l_option" 2>/dev/null)" || {
     echo "ERROR: Runtime verification read failed" >&2
@@ -370,6 +409,8 @@ if [[ "$l_runtime_after" != "$l_value" ]]; then
     exit 2
 fi
 
+# BUOC 5: thu thap lai file va kiem tra gia tri hieu luc sau cung = mong doi,
+# khong con xung dot nao
 # Verify persistent configuration in load order has no conflicts and effective value == expected
 a_files_after=()
 a_resolved_after=()
@@ -417,6 +458,7 @@ if [[ "$l_effective_after" != "$l_value" || -n "$l_conflict_after" ]]; then
     exit 2
 fi
 
+# Thanh cong -> tat rollback, go trap, xoa file tam
 ROLLBACK_ARMED=0
 trap - EXIT
 rm -f "$tmp_file"

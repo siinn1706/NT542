@@ -1,10 +1,27 @@
 ---
+# =============================================================================
+# confirm-management.yml - XAC NHAN VAN QUAN LY DUOC MAY roi moi HUY ROLLBACK
+# Duoc goi sau khi remediation 4.1.4 (UFW) hoac 5.1.24 (sshd) audit lai PASS.
+# Y tuong (giong 'commit confirm' cua thiet bi mang):
+#   - Script remediation da dat san 1 systemd timer: sau X phut tu khoi phuc cau hinh cu
+#   - File nay mo 1 phien SSH HOAN TOAN MOI tu Controller vao Victim, chay
+#     verify_and_cancel_rollback.sh: kiem tra sudo, DNS, HTTP, TLS log...
+#   - Neu tat ca OK -> script huy timer (giu cau hinh moi)
+#   - Neu that bai -> chay ngay unit rollback de khoi phuc, tranh bi khoa ngoai
+# =============================================================================
+# Kiem tra dau vao: IP may log dung dinh dang, ten peer hop le, unit rollback
+# chi duoc la 1 trong 2 unit da biet (chong chen lenh)
 - name: Verify service continuity before releasing rollback
   ansible.builtin.assert:
     that:
       - member4_tls_target is match('^[0-9.]+$')
       - member4_tls_peer is match('^[a-zA-Z0-9.-]+$')
       - management_unit in ['cis-4-1-4-rollback', 'cis-5-1-24-rollback']
+# Chay ssh tu Controller (delegate_to localhost) voi:
+#   -S none: KHONG dung lai ket noi ControlMaster cu -> chac chan la phien moi
+#   BatchMode/StrictHostKeyChecking: khong hoi mat khau, bat buoc dung host key
+# Truyen tham so qua env cho script (gia tri da duoc quote de chong injection),
+# noi dung script gui qua stdin (bash -s) nen khong can copy file len Victim
 - name: Verify a fresh SSH session, sudo, DNS, HTTP and mutual TLS
   ansible.builtin.command:
     argv:
@@ -42,6 +59,8 @@
   register: management_confirmation
   failed_when: false
   changed_when: management_confirmation.rc | default(-1) == 0
+# Phien moi that bai -> khoi dong ngay unit rollback de tra lai cau hinh cu
+# (dung phien SSH hien tai van con song)
 - name: Restore immediately if the new management session failed
   ansible.builtin.command: "systemctl start {{ management_unit }}.service"
   when: management_confirmation.rc | default(-1) != 0

@@ -1,4 +1,9 @@
 ---
+# =============================================================================
+# ROLE setup_pki_client - tasks/sign.yml
+# Chay tren may dieu khien = Controller (delegate_to: localhost): ky CSR cua Victim bang CA noi bo.
+# =============================================================================
+# Thu muc rieng cho tung client trong PKI
 - name: Create client signing directory on controller
   ansible.builtin.file:
     path: "{{ cis_pki_client_sign_dir }}"
@@ -9,6 +14,7 @@
   delegate_to: localhost
   become: true
 
+# Ghi CSR (chi la yeu cau, khong chua bi mat) len Controller
 - name: Transfer victim CSR to controller
   ansible.builtin.copy:
     content: "{{ cis_client_csr.content | b64decode }}"
@@ -19,6 +25,7 @@
   delegate_to: localhost
   become: true
 
+# Extension: CA:FALSE, extendedKeyUsage=clientAuth, SAN = ten + IP Victim
 - name: Generate client certificate extensions
   ansible.builtin.copy:
     dest: "{{ cis_pki_client_sign_dir }}/victim.ext"
@@ -33,6 +40,7 @@
   delegate_to: localhost
   become: true
 
+# openssl x509 -req ky CSR bang CA, han cis_pki_cert_days ngay
 - name: Sign victim certificate using CA
   ansible.builtin.command:
     argv:
@@ -57,6 +65,7 @@
   delegate_to: localhost
   become: true
 
+# Xac minh chung chi vua ky hop le voi CA va dung muc dich client
 - name: Verify signed client certificate
   ansible.builtin.command:
     argv:
@@ -75,6 +84,7 @@
   become: true
   changed_when: false
 
+# Doc chung chi de chuyen ve Victim
 - name: Read signed client certificate
   ansible.builtin.slurp:
     src: "{{ cis_pki_client_sign_dir }}/victim.crt"
@@ -82,6 +92,7 @@
   become: true
   register: cis_signed_client_cert
 
+# Doc chung chi CA (Victim can de xac thuc may chu log)
 - name: Read CA certificate
   ansible.builtin.slurp:
     src: "{{ cis_pki_dir }}/ca.crt"

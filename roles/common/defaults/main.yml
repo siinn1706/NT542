@@ -1,29 +1,49 @@
 ---
+# =============================================================================
+# roles/common/defaults/main.yml - Gia tri MAC DINH dung chung cho toan bo workflow
+# (do uu tien thap nhat, bi ghi de boi -e hoac vars cua playbook)
+# =============================================================================
+# Danh sach ten thanh vien hop le (moi thanh vien = 1 role member1..4)
 cis_valid_members:
   - member1
   - member2
   - member3
   - member4
 
+# Che do chay: audit | re_audit | remediation
+# cis_rule: "all" = chay het; dat 1 rule id (vd 4.1.4) de chi chay rieng rule do
+# cis_report_json: duong dan file JSON bao cao (callback plugin cis_report.py ghi ra)
 cis_action: "audit"
 cis_rule: "all"
 cis_report_json: ""
 
+# Moi thanh vien phu trach 7 chi tieu = 5 tu dong (Automated) + 2 thu cong (Manual)
+# Dung de kiem tra bao cao co DU so luong khong (khong bi sot rule)
 cis_expected_rules_per_member: 7
 cis_expected_automated_per_member: 5
 cis_expected_manual_per_member: 2
 
+# Trang thai hop le cua rule TU DONG khi audit:
+#   PASS = dat, FAIL = khong dat, ERROR = loi khi kiem tra (khong ket luan duoc)
 cis_audit_valid_statuses:
   - PASS
   - FAIL
   - ERROR
 
+# Rule THU CONG co them PENDING = chua co nguoi danh gia
 cis_manual_valid_statuses:
   - PASS
   - FAIL
   - ERROR
   - PENDING
 
+# Bang anh xa trang thai remediation:
+#   ten chuan (canonical, chi tiet)  ->  ten cu (legacy, dang ngan)
+#   ALREADY_COMPLIANT: da dat tu truoc, khong can sua -> SKIP
+#   SKIPPED: co ly do bo qua (vd chua phe duyet)      -> SKIP
+#   FIXED: da sua va audit lai PASS
+#   FAILED: da sua nhung audit lai van FAIL
+#   ERROR: loi khi chay
 cis_remediation_canonical_to_legacy:
   ALREADY_COMPLIANT: SKIP
   SKIPPED: SKIP
@@ -31,6 +51,7 @@ cis_remediation_canonical_to_legacy:
   FAILED: FAILED
   ERROR: ERROR
 
+# Cac trang thai legacy hop le (de validate)
 cis_remediation_legacy_valid_statuses:
   - SKIP
   - FIXED

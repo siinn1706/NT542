@@ -1,10 +1,24 @@
 #!/usr/bin/env bash
+# =============================================================================
+# REMEDIATION CIS 5.1.24 - Cau hinh sshd ListenAddress = <IP private>:<port> (CO ROLLBACK)
+# Thay doi NGUY HIEM (sai la mat SSH), nen:
+#   1. Kiem tra ky IP (giong audit): hop le, khop inventory, khop IP quan ly,
+#      nam tren NIC vat ly dang UP
+#   2. Phai co phe duyet rieng CIS_SSHD_LISTEN_APPROVED=true
+#   3. Tu choi neu file khac dang khai bao ListenAddress/ListenStream xung dot
+#   4. Backup cau hinh ssh + trang thai; thu cu phap ban xem truoc
+#   5. Hen gio ROLLBACK (systemd-run, mac dinh 5 phut) TRUOC khi sua
+#   6. Ghi /etc/ssh/sshd_config.d/00-cis-5.1.24.conf (ghi nguyen tu), sshd -t,
+#      restart ssh.socket / ssh.service, kiem tra socket that; loi -> rollback ngay
+#   7. Timer van chay cho Ansible xac nhan bang phien SSH moi roi moi huy
+# =============================================================================
 
 set -euo pipefail
 
 export LC_ALL=C
 export PATH="$PATH:/usr/sbin:/sbin"
 
+# Dau vao tu Ansible qua bien moi truong (xem 5.1.24_remediation.yml)
 l_address="${CIS_SSHD_LISTEN_ADDRESS:-}"
 l_port="${CIS_SSHD_LISTEN_PORT:-22}"
 l_inv_private_ip="${CIS_INVENTORY_PRIVATE_IP:-}"
@@ -13,9 +27,12 @@ l_mgmt_ip="${CIS_MGMT_LOCAL_IP:-}"
 l_rollback_timeout="${CIS_ROLLBACK_TIMEOUT:-5min}"
 l_root="${CIS_TEST_ROOT:-}"
 
+# Ten unit hen gio rollback; file cau hinh dich ten 00-... de duoc doc DAU TIEN
+# (voi sshd, gia tri khai bao dau tien thang)
 ROLLBACK_UNIT="${CIS_ROLLBACK_UNIT:-cis-5-1-24-rollback}"
 CONFIG_FILE="${l_root}/etc/ssh/sshd_config.d/00-cis-5.1.24.conf"
 
+# Bao loi, exit 2
 die() {
     echo "ERROR: $*" >&2
     exit 2
@@ -29,6 +46,7 @@ elif [[ "$EUID" -ne 0 ]]; then
     die "Root privileges required"
 fi
 
+# IPv4 hop le va dung duoc (loai loopback, link-local, multicast...)
 is_valid_usable_ipv4() {
     local ip="$1" o1 o2 o3 o4 oct
     [[ "$ip" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || return 1
@@ -55,15 +73,18 @@ is_valid_usable_ipv4 "$l_address" || die "Invalid or disallowed ListenAddress IP
 
 l_expected="${l_address}:${l_port}"
 
+# Kiem tra du lenh
 for cmd in sshd ip ss systemctl systemd-run awk sort cp mktemp chmod; do
     command -v "$cmd" >/dev/null 2>&1 || die "Required command not found: $cmd"
 done
 
+# Doi chieu IP voi inventory
 # Cross-check inventory private_ip if provided
 if [[ -n "$l_inv_private_ip" && "$l_inv_private_ip" != "$l_address" ]]; then
     die "Expected ListenAddress ($l_address) does not match inventory private_ip ($l_inv_private_ip)"
 fi
 
+# Doi chieu IP voi IP ma phien SSH quan ly dang dung -> khong tu khoa minh
 # Cross-check active SSH management server IP
 if [[ -z "$l_mgmt_ip" && -n "${SSH_CONNECTION:-}" ]]; then
     l_mgmt_ip="$(awk '{print $3}' <<< "$SSH_CONNECTION")"
@@ -90,6 +111,7 @@ if [[ -n "$l_mgmt_ip" && "$l_mgmt_ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ && "$l
     die "Expected ListenAddress ($l_address) does not match active SSH management IP ($l_mgmt_ip)"
 fi
 
+# IP phai gan tren dung 1 NIC vat ly, scope global, dang UP (giong audit)
 # Inspect local IPv4 addresses and verify NIC suitability
 l_local_addr_lines="$(ip -o -4 addr show)" || die "Cannot read local addresses"
 
@@ -152,6 +174,7 @@ if grep -Eq 'state DOWN|<[^>]*NO-CARRIER' <<< "$l_link_info"; then
     die "Interface $l_iface for $l_address is DOWN or has NO-CARRIER"
 fi
 
+# Doc cau hinh hien tai va socket dang nghe
 # Validate current SSH configuration and runtime state
 sshd -t || die "Current SSH configuration is invalid"
 
@@ -161,6 +184,7 @@ l_configured="$(awk '$1 == "listenaddress" {print $2}' <<< "$l_config" | sort -u
 l_sockets="$(ss -H -lnt "sport = :$l_port")" || die "Cannot read listening sockets"
 l_runtime="$(awk '{print $4}' <<< "$l_sockets" | sort -u)"
 
+# Tim ListenAddress xung dot trong file KHAC file cua rule
 # Detect conflicting ListenAddress directives in files other than CONFIG_FILE
 a_other_sshd_files=()
 if [[ -f "${l_root}/etc/ssh/sshd_config" ]]; then
@@ -203,6 +227,9 @@ for l_f in "${a_other_sshd_files[@]}"; do
     )
 done
 
+# Xac dinh SSH chay theo che do socket (ssh.socket) hay service (ssh.service).
+# Che do socket: Ubuntu dung sshd-socket-generator sinh ListenStream tu
+# ListenAddress cua sshd -> can generator ton tai; kiem tra them drop-in xung dot
 # Determine SSH activation mode (socket vs service)
 l_ssh_socket_active=0
 l_ssh_service_active=0
@@ -255,6 +282,7 @@ else
     die "Neither ssh.socket nor ssh.service is active"
 fi
 
+# Da dung (config + runtime + socket, khong xung dot) -> khong lam gi
 # Check whether already compliant
 l_socket_ok=1
 if [[ "$MODE" == "socket" ]]; then
@@ -270,21 +298,25 @@ if [[ "$l_configured" == "$l_expected" &&
     exit 0
 fi
 
+# Phai co phe duyet rieng (tach biet voi phe duyet UFW cua 4.1.4)
 # Require explicit approval (isolated from UFW approval)
 [[ "${CIS_SSHD_LISTEN_APPROVED:-false}" == "true" ]] || die "SSH ListenAddress change is not approved"
 
+# Co xung dot o file khac -> tu choi, de nguoi quan tri xu ly (khong tu sua file la)
 # Refuse to proceed when conflicting ListenAddress / ListenStream directives exist in other files
 if [[ "${#a_other_conflicts[@]}" -gt 0 ]]; then
     l_conflict_msg="$(printf '%s; ' "${a_other_conflicts[@]}")"
     die "Conflicting ListenAddress/ListenStream directives found: ${l_conflict_msg%; }"
 fi
 
+# Khong chong len 1 rollback dang chay
 # Do not overwrite an active rollback timer or service
 if systemctl is-active --quiet "${ROLLBACK_UNIT}.timer" 2>/dev/null || \
    systemctl is-active --quiet "${ROLLBACK_UNIT}.service" 2>/dev/null; then
     die "An existing rollback operation (${ROLLBACK_UNIT}) is active"
 fi
 
+# Chong symlink / file khong hop le
 mkdir -p "$(dirname "$CONFIG_FILE")" "${l_root}/var/backups"
 
 [[ ! -L "$CONFIG_FILE" ]] || die "Configuration file is a symbolic link: $CONFIG_FILE"
@@ -292,6 +324,8 @@ if [[ -e "$CONFIG_FILE" && ! -f "$CONFIG_FILE" ]]; then
     die "Invalid configuration file: $CONFIG_FILE"
 fi
 
+# BACKUP: sshd_config, sshd_config.d, cau hinh hieu luc, unit ssh.socket/service,
+# socket dang nghe, che do chay
 # Create backup directory
 BACKUP_DIR="$(mktemp -d "${l_root}/var/backups/cis-5.1.24.XXXXXXXX")"
 chmod 700 "$BACKUP_DIR"
@@ -309,6 +343,7 @@ printf '%s\n' "$l_sockets" > "$BACKUP_DIR/listening-before.txt"
 printf 'MODE=%s\nSOCKET_ACTIVE=%d\nSERVICE_ACTIVE=%d\n' \
     "$MODE" "$l_ssh_socket_active" "$l_ssh_service_active" > "$BACKUP_DIR/mode.txt"
 
+# Thu cu phap cau hinh moi tren BAN XEM TRUOC truoc khi dong vao file that
 # Validate candidate configuration syntax before modifying live files when CONFIG_FILE does not exist yet
 if [[ ! -e "$CONFIG_FILE" && -f "${l_root}/etc/ssh/sshd_config" ]]; then
     l_preview="$BACKUP_DIR/preview_sshd_config"
@@ -321,6 +356,8 @@ fi
 
 echo "Backup saved to $BACKUP_DIR"
 
+# Sinh rollback.sh: tra file 00-cis-5.1.24.conf ve ban cu (hoac xoa neu truoc
+# chua co), daemon-reload, restart ssh.socket / ssh.service theo che do cu
 # Create local rollback script
 ROLLBACK_SCRIPT="$BACKUP_DIR/rollback.sh"
 cat > "$ROLLBACK_SCRIPT" <<EOF
@@ -359,6 +396,7 @@ echo "CIS 5.1.24 rollback completed"
 EOF
 chmod 700 "$ROLLBACK_SCRIPT"
 
+# HEN GIO rollback truoc khi sua -> mat SSH thi may tu khoi phuc
 # Schedule local rollback timer BEFORE touching SSH config
 systemd-run \
     --unit="$ROLLBACK_UNIT" \
@@ -368,6 +406,7 @@ systemd-run \
 systemctl is-active --quiet "${ROLLBACK_UNIT}.timer" || die "Rollback timer ${ROLLBACK_UNIT}.timer is not active"
 echo "Rollback timer ${ROLLBACK_UNIT}.timer scheduled for $l_rollback_timeout"
 
+# Rollback ngay khi 1 buoc kiem tra that bai, roi dung timer
 rollback_now() {
     local reason="$1"
     echo "ERROR: $reason; executing immediate rollback" >&2
@@ -381,6 +420,8 @@ rollback_now() {
     exit 2
 }
 
+# Ghi file tam roi mv -f (nguyen tu: sshd khong bao gio doc file viet do),
+# chu root:root, quyen 600
 # Apply ListenAddress atomically
 l_tmp="$(mktemp "$(dirname "$CONFIG_FILE")/.cis-5.1.24.XXXXXXXX")"
 printf '# Managed by CIS rule 5.1.24\nListenAddress %s\n' "$l_expected" > "$l_tmp"
@@ -390,12 +431,15 @@ fi
 chmod 600 "$l_tmp"
 mv -f "$l_tmp" "$CONFIG_FILE"
 
+# sshd -t + sshd -T: cau hinh moi hop le va listenaddress hieu luc dung
 # Validate new SSH configuration
 sshd -t || rollback_now "New SSH configuration failed sshd -t"
 l_config="$(sshd -T)" || rollback_now "Cannot read new effective SSH configuration"
 l_configured="$(awk '$1 == "listenaddress" {print $2}' <<< "$l_config" | sort -u)"
 [[ "$l_configured" == "$l_expected" ]] || rollback_now "Unexpected effective ListenAddress: $l_configured"
 
+# Nap lai systemd (generator sinh lai ssh.socket), kiem tra Listen cua socket,
+# restart dung unit dang dung, xac nhan unit active
 # Reload systemd & verify socket/service
 systemctl daemon-reload || rollback_now "systemd daemon-reload failed"
 
@@ -421,11 +465,13 @@ else
     systemctl is-active --quiet ssh.service || rollback_now "ssh.service is not active after restart"
 fi
 
+# Socket LISTEN thuc te phai dung IP:PORT mong doi
 # Verify runtime listening socket
 l_sockets="$(ss -H -lnt "sport = :$l_port")" || rollback_now "Cannot read listening sockets after restart"
 l_runtime="$(awk '{print $4}' <<< "$l_sockets" | sort -u)"
 [[ "$l_runtime" == "$l_expected" ]] || rollback_now "Unexpected runtime ListenAddress: ${l_runtime:-N/A}"
 
+# Thanh cong; timer van con cho Ansible xac nhan bang phien SSH moi
 echo "Backup=$BACKUP_DIR"
 echo "RollbackUnit=$ROLLBACK_UNIT"
 echo "Configured ListenAddress: $l_expected"

@@ -1,4 +1,14 @@
 ---
+# =============================================================================
+# CIS 3.3.1.2 - check.yml
+# net.ipv4.conf.all.forwarding = 0 (tat forwarding tren MOI interface).
+# Ly do: giong 3.3.1.1, may khong dong vai tro router.
+# -----------------------------------------------------------------------------
+# CHECK: chay script audit tren Victim va ket luan PASS/FAIL/ERROR.
+# Duoc dung lai o ca audit va remediation (kiem tra truoc va sau khi sua)
+# =============================================================================
+# Chay script audit: doc gia tri sysctl dang chay (runtime) va gia tri
+# luu trong file cau hinh (persistent, ap dung lai sau reboot)
 - name: "3.3.1.2 | Check runtime and persistent configuration"
   ansible.builtin.script:
     cmd: "{{ role_path }}/files/audit/3.3.1.2.sh"
@@ -8,6 +18,7 @@
   changed_when: false
   failed_when: false
 
+# Chuan hoa output: stdout thanh list dong, stderr da loc dong vo hai
 - name: "3.3.1.2 | Normalize command output"
   ansible.builtin.set_fact:
     rule_3_3_1_2_stdout: "{{ rule_3_3_1_2_persistent.stdout_lines | default([]) }}"
@@ -20,6 +31,7 @@
         | list
       }}
 
+# Tach gia tri thuc te tu output cua script (KEY=VALUE hoac output stat)
 - name: "3.3.1.2 | Extract actual values"
   ansible.builtin.set_fact:
     rule_3_3_1_2_runtime_value: >-
@@ -44,6 +56,7 @@
         | trim
       }}
 
+# Neu co file cau hinh xung dot thi ghep thong tin conflicts vao de bao cao
 - name: "3.3.1.2 | Format persistent values"
   ansible.builtin.set_fact:
     rule_3_3_1_2_persistent_value: >-
@@ -54,6 +67,10 @@
         else rule_3_3_1_2_effective_persistent
       }}
 
+# KET LUAN PASS / FAIL / ERROR dua tren ma thoat (rc) cua script + gia tri:
+#   rc=0 va gia tri dung yeu cau -> PASS
+#   rc=1 (script xac nhan khong dat) -> FAIL
+#   con lai (rc la, thieu du lieu, co loi stderr) -> ERROR
 - name: "3.3.1.2 | Evaluate CIS compliance"
   ansible.builtin.set_fact:
     rule_3_3_1_2_status: >-

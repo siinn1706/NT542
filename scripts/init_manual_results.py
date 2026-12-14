@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+# =============================================================================
+# init_manual_results.py - Khoi tao file ket qua danh gia thu cong cho tung Victim
+#   --check            : chi kiem tra file mau manual_results.yml.example cua 4 member
+#                        (moi member dung 2 rule Manual, tat ca PENDING)
+#   --target X --ip Y  : tao roles/memberN/vars/manual_results.X.Y.yml tu file mau;
+#                        da ton tai thi GIU NGUYEN (khong ghi de ket qua da danh gia)
+# =============================================================================
 
 import argparse
 import ipaddress
@@ -10,6 +17,7 @@ import yaml
 
 project = Path(__file__).resolve().parents[1]
 
+# Doc tham so; khi tao file thi bat buoc target hop le va IP IPv4 hop le
 parser = argparse.ArgumentParser()
 parser.add_argument("--check", action="store_true")
 parser.add_argument("--target")
@@ -25,6 +33,7 @@ if not args.check:
 
     ipaddress.IPv4Address(args.ip)
 
+# Kiem tra file mau cua 4 member
 templates = []
 
 for number in range(1, 5):
@@ -45,10 +54,12 @@ for number in range(1, 5):
     templates.append((directory, content))
     print(f"[PASS] {member}: 2 PENDING manual rules")
 
+# Che do --check: dung tai day
 if args.check:
     print("[PASS] All 8 manual rules are initialized as PENDING")
     raise SystemExit(0)
 
+# Tao file rieng theo may (quyen 600, mo che do 'x' -> khong ghi de)
 filename = f"manual_results.{args.target}.{args.ip}.yml"
 
 os.umask(0o077)

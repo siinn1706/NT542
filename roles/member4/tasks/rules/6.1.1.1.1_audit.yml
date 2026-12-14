@@ -1,8 +1,17 @@
 ---
+# =============================================================================
+# CIS 6.1.1.1.1 - audit.yml
+# Dich vu systemd-journald phai dang chay (active).
+# Ly do: journald thu thap log he thong; tat di la mat dau vet.
+# -----------------------------------------------------------------------------
+# AUDIT: goi _check.yml roi ghi ket qua vao bao cao (khong sua he thong)
+# =============================================================================
+# Buoc 1: chay phan kiem tra (file _check.yml), ket qua dat vao cis_rule_*
 - name: Check CIS 6.1.1.1.1
   ansible.builtin.include_tasks:
     file: 6.1.1.1.1_check.yml
 
+# Buoc 2: gui ket qua (cis_rule_* da dat o _check.yml) sang common/report.yml
 - name: Report CIS 6.1.1.1.1
   ansible.builtin.include_role:
     name: common

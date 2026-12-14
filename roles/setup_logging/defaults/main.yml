@@ -1,4 +1,9 @@
 ---
+# =============================================================================
+# ROLE setup_logging - defaults
+# Thu muc PKI, thu muc chung chi rsyslog, IP/cong nhan log, ten client duoc phep,
+# noi luu log nhan duoc. Phai dat cis_logging_setup_approved=true moi chay.
+# =============================================================================
 cis_logging_setup_approved: false
 
 cis_pki_dir: /etc/cis-log-pki

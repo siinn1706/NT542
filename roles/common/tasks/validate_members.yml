@@ -1,4 +1,11 @@
 ---
+# =============================================================================
+# validate_members.yml - KIEM TRA DAU VAO truoc khi chay bat ky rule nao
+# Goi o pre_tasks cua audit.yml va remediation.yml.
+# Ngoai ra doc controls.csv de biet chinh xac danh sach rule id phai co trong bao cao.
+# =============================================================================
+# cis_members phai la LIST (khong phai chuoi/dict), khong rong,
+# chi gom member1..member4 va khong trung lap
 - name: Validate selected CIS members
   ansible.builtin.assert:
     that:
@@ -10,6 +17,10 @@
       - cis_members | unique | length == cis_members | length
     fail_msg: "Invalid CIS member selection."
 
+# Chan cac lua chon mo ho:
+# - Chay 1 rule rieng (cis_rule != all) thi chi duoc chon 1 member
+# - Audit 1 rule rieng chi ho tro cho member1 (remediation thi member nao cung duoc)
+# - cis_run_id chi gom ky tu an toan, toi da 96 ky tu
 - name: Reject ambiguous selections before executing any rule
   ansible.builtin.assert:
     that:
@@ -17,6 +28,11 @@
       - cis_rule | default('all') == 'all' or cis_action == 'remediation' or cis_members == ['member1']
       - cis_run_id | default('auto') is match('^[A-Za-z0-9_-]{1,96}$')
 
+# Chay doan python NHO tren may controller (delegate_to localhost) de doc
+# controls.csv, loc theo member duoc chon, tra ve JSON:
+#   all  = tat ca rule id (Automated + Manual) -> dung cho audit
+#   auto = chi rule Automated                   -> dung cho remediation
+# check_mode: false -> van chay ca khi dung --check (vi chi doc file)
 - name: Read the assigned IDs on the controller
   ansible.builtin.command:
     argv:
@@ -36,6 +52,8 @@
   changed_when: false
   register: assigned_controls
 
+# Luu danh sach rule id MONG DOI. Cuoi lan chay, summary.yml so sanh voi
+# ket qua thuc te de phat hien rule bi thieu (missing) hoac du (unexpected)
 - name: Bind coverage checks to the selected rule set
   ansible.builtin.set_fact:
     cis_expected_audit_ids: "{{ [cis_rule] if cis_rule != 'all' else (assigned_controls.stdout | from_json).all }}"

@@ -1,10 +1,26 @@
 #!/usr/bin/env bash
+# =============================================================================
+# verify_and_cancel_rollback.sh - XAC NHAN DICH VU CON SONG roi HUY TIMER ROLLBACK
+# Khong copy len Victim: confirm-management.yml gui noi dung file qua stdin cua
+# 1 phien SSH MOI tu Controller ('sudo -n env ... bash -s').
+# Chay lan luot 7 buoc kiem tra; BAT KY buoc nao loi -> GIU timer (exit 2) de
+# systemd tu rollback cau hinh 4.1.4 / 5.1.24 khi het gio.
+#   1. Phien SSH moi den tu dung IP Controller
+#   2. Timer rollback van con, service rollback chua chay
+#   3. DNS phan giai duoc
+#   4. Ung dung HTTP noi bo tra ve 200
+#   5. Ket noi toi may nhan log 6514 (mTLS neu co chung chi)
+#   6. Trang thai CIS dich van dung (UFW deny outgoing / sshd dung dia chi)
+#   7. Huy timer, kiem tra lai lan nua
+# Rieng viec chay duoc qua 'sudo -n' da chung minh sudo con hoat dong.
+# =============================================================================
 
 set -euo pipefail
 
 export LC_ALL=C
 export PATH="$PATH:/usr/sbin:/sbin"
 
+# Tham so truyen qua env tu confirm-management.yml
 l_root="${CIS_TEST_ROOT:-}"
 l_unit="${CIS_ROLLBACK_UNIT:-}"
 l_expected_controller_ip="${CIS_EXPECTED_CONTROLLER_IP:-}"
@@ -19,6 +35,7 @@ l_tls_dir="${CIS_VERIFY_TLS_DIR:-/etc/rsyslog-tls}"
 l_tls_peer="${CIS_VERIFY_TLS_PEER:-}"
 l_require_tls="${CIS_VERIFY_REQUIRE_TLS:-false}"
 
+# Bao loi va thoat ma 2 NHUNG KHONG huy timer -> rollback se tu chay
 fail_keep_timer() {
     echo "ERROR: $*" >&2
     if [[ -n "$l_unit" ]]; then
@@ -34,11 +51,13 @@ elif [[ "$EUID" -ne 0 ]]; then
     fail_keep_timer "Root privileges required (sudo verification failed)"
 fi
 
+# Ten unit chi gom ky tu an toan (chong chen lenh vao systemctl)
 [[ -n "$l_unit" && "$l_unit" =~ ^[a-zA-Z0-9._-]+$ ]] || fail_keep_timer "Invalid or missing CIS_ROLLBACK_UNIT"
 
 command -v systemctl >/dev/null 2>&1 || fail_keep_timer "systemctl not found"
 command -v python3 >/dev/null 2>&1 || fail_keep_timer "python3 not found"
 
+# (1) IP nguon cua phien SSH (cot 1 SSH_CONNECTION) phai la Controller
 # 1. Verify fresh SSH source if expected controller IP is provided
 if [[ -n "$l_expected_controller_ip" ]]; then
     l_ssh_client_ip=""
@@ -64,6 +83,8 @@ if [[ -n "$l_expected_controller_ip" ]]; then
         fail_keep_timer "SSH source IP (${l_ssh_client_ip:-N/A}) does not match controller ($l_expected_controller_ip)"
 fi
 
+# (2) Timer phai con chay va rollback chua bi kich hoat (neu da rollback thi
+# khong co gi de xac nhan)
 # 2. Ensure rollback timer is still active and rollback service has NOT fired
 systemctl is-active --quiet "${l_unit}.timer" 2>/dev/null || \
     fail_keep_timer "Rollback timer ${l_unit}.timer is not active"
@@ -72,6 +93,8 @@ if systemctl is-active --quiet "${l_unit}.service" 2>/dev/null; then
     fail_keep_timer "Rollback service ${l_unit}.service is already running"
 fi
 
+# (3) Phan giai ten mien (getent, hoac python neu khong co getent)
+# -> chung minh luat UFW cho DNS ra van dung
 # 3. Verify DNS resolution
 if [[ "$l_dns_name" != "skip" ]]; then
     l_dns_resolved=""
@@ -90,6 +113,7 @@ PYEOF
     [[ -n "$l_dns_resolved" ]] || fail_keep_timer "DNS resolution check failed for $l_dns_name"
 fi
 
+# (4) Goi ung dung demo (Nginx 127.0.0.1:8080), bo qua proxy, can HTTP 200
 # 4. Verify local application HTTP endpoint returns 200
 if [[ "$l_http_url" != "skip" ]]; then
     l_http_code=""
@@ -108,6 +132,10 @@ PYEOF
     [[ "$l_http_code" == "200" ]] || fail_keep_timer "HTTP check failed for $l_http_url (status=${l_http_code:-N/A})"
 fi
 
+# (5) Kiem tra kenh gui log: tu tim target/port trong /etc/rsyslog.d neu chua
+# duoc truyen; neu co du ca.crt / victim.crt / victim.key thi bat tay mTLS bang
+# openssl s_client (yeu cau 'Verification: OK' va dung ten peer); khong co
+# chung chi thi chi thu ket noi TCP (tru khi bat buoc TLS)
 # 5. Verify log receiver connection on port 6514
 if [[ "$l_recv_host" != "skip" ]]; then
     if [[ -z "$l_recv_host" || -z "$l_recv_port" ]]; then
@@ -183,6 +211,8 @@ PYEOF
     fi
 fi
 
+# (6) Ham kiem tra trang thai dich: ufw -> policy outgoing deny/reject;
+# sshd -> socket nghe dung dia chi:cong; none -> bo qua
 # 6. Verify CIS target state before cancelling rollback
 verify_target_state() {
     case "$l_verify_mode" in
@@ -230,6 +260,8 @@ verify_target_state() {
 
 verify_target_state
 
+# (7) Moi thu deu OK -> dung timer, reset trang thai unit, kiem tra timer/service
+# khong con active, roi kiem tra trang thai dich LAN NUA cho chac
 # 7. Cancel rollback timer only after all checks pass
 if systemctl is-active --quiet "${l_unit}.service" 2>/dev/null; then
     fail_keep_timer "Rollback service ${l_unit}.service started before timer cancellation"

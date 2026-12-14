@@ -1,4 +1,12 @@
 ---
+# =============================================================================
+# setup_controller.yml - Cai dat may CONTROLLER (may chay Ansible CIS)
+# Role setup_controller: cai Ansible/collection, cau hinh SSH key de Controller
+# SSH vao Victim bang IP private, deploy source code va sinh inventory rieng.
+# become: false vi phan lon thao tac nam trong home cua user ubuntu.
+# Duoc goi tu provision.yml hoac chay rieng:
+#   ansible-playbook playbooks/setup_controller.yml
+# =============================================================================
 - name: Setup CIS Benchmark Controller
   hosts: controller
   gather_facts: true

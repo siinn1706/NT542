@@ -1,10 +1,25 @@
 #!/usr/bin/env bash
+# =============================================================================
+# AUDIT CIS 5.1.24 - Ensure sshd ListenAddress is configured
+# Yeu cau: sshd chi lang nghe tren dung IP:PORT mong doi (IP private cua Victim).
+# Kiem tra ca 3 tang:
+#   - Configured: cau hinh hieu luc 'sshd -T' (listenaddress)
+#   - Runtime   : socket dang LISTEN thuc te tren cong SSH ('ss -lnt')
+#   - Khong co file cau hinh / drop-in ssh.socket nao khai bao dia chi khac
+# Ngoai ra kiem tra IP mong doi hop le: khop inventory, khop IP dang SSH quan ly,
+# gan tren dung 1 NIC vat ly dang UP (khong phai docker/bridge/loopback...).
+# exit 0 = PASS, 1 = FAIL, 2 = ERROR
+# =============================================================================
 
 set -euo pipefail
 
 export LC_ALL=C
 export PATH="$PATH:/usr/sbin:/sbin"
 
+# Dau vao tu Ansible (5.1.24_check.yml):
+#   CIS_SSHD_LISTEN_ADDRESS/PORT: dia chi mong doi
+#   CIS_INVENTORY_PRIVATE_IP / ANSIBLE_HOST: IP trong inventory de doi chieu
+#   CIS_MGMT_LOCAL_IP: IP cua Victim ma phien SSH Ansible dang dung
 l_address="${CIS_SSHD_LISTEN_ADDRESS:-}"
 l_port="${CIS_SSHD_LISTEN_PORT:-22}"
 l_inv_private_ip="${CIS_INVENTORY_PRIVATE_IP:-}"
@@ -12,6 +27,7 @@ l_inv_ansible_host="${CIS_INVENTORY_ANSIBLE_HOST:-}"
 l_mgmt_ip="${CIS_MGMT_LOCAL_IP:-}"
 l_root="${CIS_TEST_ROOT:-}"
 
+# Bao loi va thoat ma 2 (ERROR)
 die() {
     echo "ERROR: $*" >&2
     exit 2
@@ -24,6 +40,9 @@ elif [[ "$EUID" -ne 0 ]]; then
     die "Root privileges required"
 fi
 
+# Kiem tra chuoi la IPv4 hop le va DUNG DUOC cho ListenAddress:
+# moi octet 0-255 (khong cho so 0 o dau), loai 0.x, 127.x (loopback),
+# 169.254.x (link-local), >= 224 (multicast / reserved)
 is_valid_usable_ipv4() {
     local ip="$1" o1 o2 o3 o4 oct
     [[ "$ip" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || return 1
@@ -43,6 +62,7 @@ is_valid_usable_ipv4() {
     return 0
 }
 
+# Chua cau hinh IP mong doi -> ERROR (khong doan IP)
 [[ -n "$l_address" ]] || die "Expected ListenAddress is not configured"
 is_valid_usable_ipv4 "$l_address" || die "Invalid or disallowed ListenAddress IPv4: $l_address"
 
@@ -51,15 +71,19 @@ is_valid_usable_ipv4 "$l_address" || die "Invalid or disallowed ListenAddress IP
 
 l_expected="${l_address}:${l_port}"
 
+# Kiem tra du lenh can dung
 for cmd in sshd ip ss awk sort paste; do
     command -v "$cmd" >/dev/null 2>&1 || die "Required command not found: $cmd"
 done
 
+# DOI CHIEU 1: IP mong doi phai = private_ip trong inventory
 # Cross-check inventory private_ip if provided
 if [[ -n "$l_inv_private_ip" && "$l_inv_private_ip" != "$l_address" ]]; then
     die "Expected ListenAddress ($l_address) does not match inventory private_ip ($l_inv_private_ip)"
 fi
 
+# DOI CHIEU 2: IP mong doi phai = IP ma phien SSH hien tai dang vao
+# (cot 3 cua SSH_CONNECTION). Neu khong co bien, do nguoc cay tien trinh cha
 # Cross-check active SSH management server IP (from env or ancestor process environ)
 if [[ -z "$l_mgmt_ip" && -n "${SSH_CONNECTION:-}" ]]; then
     l_mgmt_ip="$(awk '{print $3}' <<< "$SSH_CONNECTION")"
@@ -86,6 +110,7 @@ if [[ -n "$l_mgmt_ip" && "$l_mgmt_ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ && "$l
     die "Expected ListenAddress ($l_address) does not match active SSH management IP ($l_mgmt_ip)"
 fi
 
+# DOI CHIEU 3: IP phai duoc gan tren may nay ('ip -o -4 addr show')
 # Inspect local IPv4 addresses and verify NIC suitability
 l_local_addr_lines="$(ip -o -4 addr show)" || die "Cannot read local addresses"
 
@@ -99,6 +124,7 @@ if [[ -n "$l_inv_ansible_host" ]] && grep -Fxq "$l_inv_ansible_host" <<< "$l_all
     fi
 fi
 
+# Tim interface dang mang IP do va scope cua no
 l_matching_ifaces="$(
     awk -v target="$l_address" '
         {
@@ -119,6 +145,7 @@ l_matching_ifaces="$(
     ' <<< "$l_local_addr_lines"
 )"
 
+# IP phai gan tren DUNG 1 interface, scope global
 [[ -n "$l_matching_ifaces" ]] || die "Expected IP $l_address is not assigned locally"
 
 l_match_count="$(wc -l <<< "$l_matching_ifaces" | awk '{$1=$1; print}')"
@@ -128,6 +155,8 @@ IFS=$'\t' read -r l_iface l_scope <<< "$l_matching_ifaces"
 
 [[ "$l_scope" == "global" ]] || die "Expected IP $l_address on $l_iface has scope '$l_scope' (must be global)"
 
+# Loai interface ao (docker, bridge, veth, tunnel, wireguard...) -> neu sshd
+# chi nghe tren do thi se mat SSH tu mang that
 case "$l_iface" in
     lo|docker*|br-*|virbr*|veth*|cni*|flannel*|cali*|kube*|podman*|tun*|tap*|wg*|dummy*)
         die "Expected IP $l_address is assigned to virtual or bridge interface: $l_iface"
@@ -138,6 +167,7 @@ if [[ -d "${l_root}/sys/class/net/${l_iface}/bridge" ]]; then
     die "Expected IP $l_address is assigned to bridge interface: $l_iface"
 fi
 
+# Kiem tra kieu link va trang thai: khong phai bridge/veth/loopback, khong DOWN
 l_link_info="$(ip -o -d link show dev "$l_iface" 2>/dev/null)" || die "Cannot inspect NIC $l_iface"
 
 if grep -Eq '(^|[[:space:]])(bridge|veth|dummy|tun|tap|wireguard|loopback)([[:space:]]|$)|link/loopback' <<< "$l_link_info"; then
@@ -148,21 +178,26 @@ if grep -Eq 'state DOWN|<[^>]*NO-CARRIER' <<< "$l_link_info"; then
     die "Interface $l_iface for $l_address is DOWN or has NO-CARRIER"
 fi
 
+# sshd -t: kiem tra cu phap cau hinh; sshd -T: in cau hinh HIEU LUC cuoi cung
 # Validate sshd configuration
 sshd -t || die "Invalid sshd configuration"
 
 l_config="$(sshd -T)" || die "Cannot read effective sshd configuration"
 
+# Lay tat ca gia tri listenaddress trong cau hinh hieu luc
 l_configured="$(
     awk '$1 == "listenaddress" {print $2}' <<< "$l_config" | sort -u
 )"
 [[ -n "$l_configured" ]] || die "No ListenAddress found in effective sshd configuration"
 
+# Lay cac dia chi dang LISTEN thuc te tren cong SSH (cot 4 cua ss)
 l_sockets="$(ss -H -lnt "sport = :$l_port")" || die "Cannot read listening sockets"
 l_runtime="$(
     awk '{print $4}' <<< "$l_sockets" | sort -u
 )"
 
+# Quet sshd_config va sshd_config.d/*.conf tim dong ListenAddress khac gia tri
+# mong doi (khong phan biet hoa thuong, bo comment) -> xung dot
 # Scan sshd config files for conflicting ListenAddress directives
 a_sshd_files=()
 if [[ -f "${l_root}/etc/ssh/sshd_config" ]]; then
@@ -204,6 +239,9 @@ for l_f in "${a_sshd_files[@]}"; do
     )
 done
 
+# Ubuntu 24.04 co the dung ssh.socket (socket activation) thay vi ssh.service:
+# khi do dia chi nghe do systemd quyet dinh -> kiem tra Listen cua ssh.socket
+# va cac drop-in ListenStream
 # Inspect systemd socket state and drop-ins if ssh.socket is active
 l_socket_mismatch=""
 if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet ssh.socket 2>/dev/null; then
@@ -244,6 +282,7 @@ if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet ssh.socke
     done
 fi
 
+# In 1 dong tom tat: Configured=..., Runtime=..., [Socket=..., Conflicts=...]
 l_configured_display="$(paste -sd ',' <<< "$l_configured")"
 l_runtime_display="$(paste -sd ',' <<< "$l_runtime")"
 
@@ -262,6 +301,7 @@ printf 'Configured=%s, Runtime=%s%s\n' \
     "${l_runtime_display:-N/A}" \
     "$l_extra"
 
+# PASS khi: cau hinh = mong doi, runtime = mong doi, socket khop, khong xung dot
 if [[ "$l_configured" == "$l_expected" &&
       "$l_runtime" == "$l_expected" &&
       -z "$l_socket_mismatch" &&

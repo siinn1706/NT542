@@ -1,4 +1,10 @@
 ---
+# =============================================================================
+# ROLE setup_controller - tasks/deploy_code.yml
+# Dong goi ma nguon du an tren may ca nhan thanh file tar roi giai nen len Controller.
+# Loai bo file bi mat/khong can (inventory that, .venv, reports, cache...).
+# =============================================================================
+# Tao duong dan file tam tren may ca nhan
 - name: Create temporary source archive on local machine
   ansible.builtin.tempfile:
     state: file
@@ -7,8 +13,11 @@
   become: false
   register: cis_source_archive
 
+# Khoi dong goi -> copy -> don dep (always xoa file tam ke ca khi loi)
 - name: Package and deploy CIS source code
   block:
+    # Nen cac thu muc can thiet (roles, playbooks, ...) thanh tar.gz; loai tru file ket qua
+    # manual that (manual_results*.yml), archive, __pycache__, *.bak
     - name: Package CIS source code
       ansible.builtin.command:
         argv:
@@ -52,12 +61,14 @@
       delegate_to: localhost
       become: false
 
+    # Giai nen len thu muc du an tren Controller
     - name: Deploy CIS source code to controller
       ansible.builtin.unarchive:
         src: "{{ cis_source_archive.path }}"
         dest: "{{ controller_project_path }}"
         remote_src: false
 
+    # Tao thu muc reports/ de luu bao cao audit
     - name: Create controller reports directory
       ansible.builtin.file:
         path: "{{ controller_project_path }}/reports"
@@ -65,6 +76,7 @@
         mode: '0750'
 
   always:
+    # Xoa file nen tam tren may ca nhan
     - name: Remove temporary source archive
       ansible.builtin.file:
         path: "{{ cis_source_archive.path }}"

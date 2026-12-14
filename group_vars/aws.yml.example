@@ -1,32 +1,47 @@
 ---
+# =============================================================================
+# File MAU cau hinh AWS. Copy thanh group_vars/aws.yml roi dien gia tri that.
+# aws.yml that bi .gitignore chan, khong dua len Git (vi chua VPC/subnet rieng).
+# Duoc nap boi playbooks/provision.yml, destroy.yml, update_security_group.yml.
+# =============================================================================
+
 # AWS configuration
+# Region cua AWS Academy Learner Lab (chi cho phep us-east-1)
 aws_region: us-east-1
 
+# VPC va subnet se dat 2 EC2 vao (lay trong AWS Console > VPC)
 aws_vpc_id: "REPLACE_WITH_VPC_ID"
 aws_subnet_id: "REPLACE_WITH_SUBNET_ID"
 aws_availability_zone: us-east-1a
 
 # SSH configuration
+# Key pair co san cua Learner Lab ten la "vockey"
 aws_key_name: vockey
+# Duong dan file private key tren may local (lay tu HOME cua user dang chay)
 ssh_private_key_path: "{{ lookup('env', 'HOME') }}/.ssh/cis-benchmark.pem"
+# User mac dinh cua AMI Ubuntu
 ssh_user: ubuntu
 
 # Project configuration
+# Gia tri tag "Project" gan len EC2, dung de tim lai may khi destroy
 project_name: cis-benchmark
 
 # EC2 configuration
+# Danh sach 2 may can tao: victim (may bi audit/harden) va controller (chay Ansible)
 ec2_instances:
   - name: cis-victim
     role: victim
     instance_type: t3.small
-    volume_size: 20
+    volume_size: 20          # dung luong o dia (GiB)
 
   - name: cis-controller
     role: controller
     instance_type: t3.small
     volume_size: 20
 
+# Loai o dia EBS
 ec2_volume_type: gp3
+# Gan IP public de SSH tu may local vao
 ec2_assign_public_ip: true
 
 # Security Group
@@ -34,13 +49,18 @@ aws_security_group_name: cis-benchmark-sg
 aws_security_group_description: "Security group for CIS Benchmark Lab"
 
 # Ubuntu AMI
+# 099720109477 la account ID chinh thuc cua Canonical -> chi lay AMI goc Ubuntu
 ubuntu_ami_owner: "099720109477"
+# Mau ten AMI Ubuntu 24.04 (noble); role provision chon ban moi nhat
 ubuntu_ami_name: "ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"
 
 # Allowed SSH source networks
+# Chi cho phep SSH tu IP public cua nguoi chay (/32 = dung 1 IP)
 ssh_allowed_cidrs:
   - "{{ lookup('env', 'MY_PUBLIC_IP') }}/32"
 # Internal communication
+# CIDR cua VPC: cho phep Controller <-> Victim noi chuyen bang IP private
 aws_vpc_cidr: "REPLACE_WITH_VPC_CIDR"
 ssh_port: 22
+# Cong syslog qua TLS (Victim gui log ve Controller)
 syslog_tls_port: 6514

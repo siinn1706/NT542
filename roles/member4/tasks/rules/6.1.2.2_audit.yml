@@ -1,8 +1,16 @@
 ---
+# =============================================================================
+# CIS 6.1.2.2 - audit.yml
+# Dich vu rsyslog phai enabled (tu chay khi boot) va active (dang chay).
+# -----------------------------------------------------------------------------
+# AUDIT: goi _check.yml roi ghi ket qua vao bao cao (khong sua he thong)
+# =============================================================================
+# Buoc 1: chay phan kiem tra (file _check.yml), ket qua dat vao cis_rule_*
 - name: Check CIS 6.1.2.2
   ansible.builtin.include_tasks:
     file: 6.1.2.2_check.yml
 
+# Buoc 2: gui ket qua (cis_rule_* da dat o _check.yml) sang common/report.yml
 - name: Report CIS 6.1.2.2
   ansible.builtin.include_role:
     name: common

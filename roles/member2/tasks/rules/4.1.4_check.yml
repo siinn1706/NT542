@@ -1,4 +1,15 @@
 ---
+# =============================================================================
+# CIS 4.1.4 - check.yml
+# UFW chinh sach mac dinh cho traffic DI RA (outgoing) = deny hoac reject.
+# Chi cho phep cac ket noi ra can thiet (DNS, ket noi ve Controller, TLS log...).
+# Ly do: han che malware goi ra ngoai / ro ri du lieu.
+# RUI RO: sai luat co the cat ket noi -> remediation co rollback tu dong.
+# -----------------------------------------------------------------------------
+# CHECK: chay script audit tren Victim va ket luan PASS/FAIL/ERROR.
+# Duoc dung lai o ca audit va remediation (kiem tra truoc va sau khi sua)
+# =============================================================================
+# Chay script audit: doc chinh sach outgoing mac dinh cua UFW
 - name: "4.1.4 | Check UFW outgoing default policy"
   ansible.builtin.script:
     cmd: "{{ role_path }}/files/audit/4.1.4.sh"
@@ -8,6 +19,7 @@
   changed_when: false
   failed_when: false
 
+# Loc stderr: bo dong 'Shared connection closed' va dong trang
 - name: "4.1.4 | Filter stderr messages"
   ansible.builtin.set_fact:
     rule_4_1_4_errors: >-
@@ -19,6 +31,7 @@
         | list
       }}
 
+# Gia tri thuc te = stdout cua script; neu rong thi lay dong loi dau tien
 - name: "4.1.4 | Extract actual value"
   ansible.builtin.set_fact:
     rule_4_1_4_actual_value: >-
@@ -32,6 +45,10 @@
         )
       }}
 
+# KET LUAN PASS / FAIL / ERROR dua tren ma thoat (rc) cua script + gia tri:
+#   rc=0 va gia tri dung yeu cau -> PASS
+#   rc=1 (script xac nhan khong dat) -> FAIL
+#   con lai (rc la, thieu du lieu, co loi stderr) -> ERROR
 - name: "4.1.4 | Evaluate CIS compliance"
   ansible.builtin.set_fact:
     rule_4_1_4_status: >-

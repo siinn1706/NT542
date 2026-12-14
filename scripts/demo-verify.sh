@@ -1,4 +1,13 @@
 #!/usr/bin/env bash
+# =============================================================================
+# demo-verify.sh - Kiem chung ung dung va kenh log sau khi hardening (chay tren Controller)
+# Goi playbooks/verify_application.yml voi cac che do:
+#   initial      : Nginx + journald + bat tay mTLS (chua kiem tra log tu xa)
+#   final        : nhu initial + kiem tra log that su toi may chu log
+#   demo-initial : bat buoc co WordPress + MariaDB, chua kiem tra log tu xa
+#   demo         : day du + yeu cau net.ipv4.ip_forward=0
+#   restart      : nhu demo + khoi dong lai container, kiem tra du lieu con nguyen
+# =============================================================================
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -31,6 +40,7 @@ fail() {
     exit 1
 }
 
+# Doc tuy chon va che do (tham so vi tri)
 POSITIONAL=()
 while [[ "$#" -gt 0 ]]; do
     case "$1" in
@@ -68,6 +78,7 @@ if [[ "${#POSITIONAL[@]}" -eq 1 ]]; then
     MODE="${POSITIONAL[0]}"
 fi
 
+# Chuyen che do thanh cac co cho playbook
 REMOTE_LOG="true"
 DEMO_STACK="auto"
 DEMO_RESTART="false"
@@ -117,6 +128,9 @@ command -v python3 >/dev/null 2>&1 || fail "python3 not found"
 [[ "$CIS_TARGET" =~ ^[a-zA-Z0-9-]+$ ]] || fail "Invalid CIS_TARGET name"
 [[ -f "$INVENTORY" ]] || fail "Inventory not found: $INVENTORY"
 
+# Kiem tra an toan truoc khi chay (doc inventory bang ansible-inventory, xu ly bang Python):
+#   - nhom victim chi co DUNG 1 may = CIS_TARGET, IP khop CIS_TARGET_IP (tranh chay nham may)
+#   - lenh phai chay tren chinh Controller (IP member4_tls_target la IP cua may nay)
 ansible-inventory -i "$INVENTORY" --list |
     python3 -c '
 import ipaddress
@@ -151,6 +165,7 @@ print("[PASS] Controller and Victim validated")
 echo "[TARGET] $CIS_TARGET ($CIS_TARGET_IP)"
 echo "[VERIFY_MODE] $MODE"
 
+# Chay playbook kiem chung voi cac co da tinh
 ansible-playbook \
     -i "$INVENTORY" \
     playbooks/verify_application.yml \

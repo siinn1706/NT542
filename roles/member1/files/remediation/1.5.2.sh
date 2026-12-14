@@ -1,5 +1,16 @@
 #!/usr/bin/env bash
+# =============================================================================
+# REMEDIATION CIS 1.5.2 - Dat fs.protected_symlinks = 1
+# Cac buoc:
+#   1. Doc runtime va cau hinh hieu luc (giong audit). Da dat -> thoat.
+#   2. Backup gia tri runtime cu.
+#   3. Comment (khong xoa) cac dong dat gia tri sai trong file /etc/*
+#   4. Ghi /etc/sysctl.d/60-fs_sysctl.conf: fs.protected_symlinks = 1
+#   5. Ap dung ngay: sysctl -w fs.protected_symlinks=1
+#   6. Kiem tra lai ca runtime va persistent
+# =============================================================================
 
+# Che do an toan cua bash
 set -euo pipefail
 export LC_ALL=C
 
@@ -13,18 +24,22 @@ if [[ -n "$l_root" ]]; then
     l_root="${l_root%/}"
 fi
 
+# Can root de ghi /etc/sysctl.d va sysctl -w
 if [[ -z "$l_root" && "$EUID" -ne 0 ]]; then
     echo "ERROR: Root privileges required" >&2
     exit 2
 fi
 
+# File cau hinh rieng cua rule (60- de nap sau file mac dinh cua he thong)
 SYSCTL_DIR="${l_root}/etc/sysctl.d"
 CONFIG_FILE="${SYSCTL_DIR}/60-fs_sysctl.conf"
 BACKUP_BASE="${l_root}/var/backups"
 
 tmp_file=""
+# Xoa file tam khi script ket thuc
 trap 'rm -f "${tmp_file:-}"' EXIT
 
+# Doc gia tri runtime ban dau
 if ! l_initial_runtime="$(sysctl -n "$l_param" 2>/dev/null | tr -d '[:space:]')" || [[ ! "$l_initial_runtime" =~ ^[0-9]+$ ]]; then
     echo "ERROR: Cannot read runtime sysctl parameter ${l_param}" >&2
     exit 2
@@ -36,6 +51,7 @@ else
     l_systemdsysctl="$(readlink -e /lib/systemd/systemd-sysctl 2>/dev/null || readlink -e /usr/lib/systemd/systemd-sysctl 2>/dev/null || true)"
 fi
 
+# Can systemd-sysctl de biet thu tu file cau hinh
 if [[ -z "$l_systemdsysctl" || ! -x "$l_systemdsysctl" ]]; then
     echo "ERROR: systemd-sysctl not found" >&2
     exit 2
@@ -50,6 +66,11 @@ map_cfg_path() {
     fi
 }
 
+# Ham thu thap cau hinh hieu luc (giong logic script audit):
+# - liet ke file theo thu tu --cat-config + /etc/sysctl.conf + file sysctl cua UFW
+# - gia tri cuoi cung = l_effective_persistent
+# - a_etc_conflicts: cac file /etc/* dang dat gia tri SAI
+# Duoc goi 2 lan: truoc khi sua va sau khi sua (de xac minh)
 collect_effective_config() {
     local l_cat_config="" l_fname="" l_ufw_sysctl="" l_file="" l_resolved="" l_existing="" l_file_val="" l_rel_file=""
     a_files=()
@@ -121,16 +142,19 @@ collect_effective_config() {
 
 collect_effective_config
 
+# Da dat ca runtime va persistent -> khong lam gi (idempotent)
 if [[ "$l_initial_runtime" == "$l_expected" && "$l_effective_persistent" == "$l_expected" && ${#a_etc_conflicts[@]} -eq 0 ]]; then
     echo "CHANGED=false"
     echo "Parameter ${l_param} is already compliant (${l_expected})"
     exit 0
 fi
 
+# Tao thu muc backup va luu gia tri runtime cu
 mkdir -p "$BACKUP_BASE"
 BACKUP_DIR="$(mktemp -d "${BACKUP_BASE}/cis-${l_rule_id}.XXXXXXXX")"
 printf '%s = %s\n' "$l_param" "$l_initial_runtime" > "${BACKUP_DIR}/runtime-before.txt"
 
+# Ham backup file (moi file 1 lan) truoc khi sua
 a_backed_up=()
 backup_file_once() {
     local l_src="$1"
@@ -144,6 +168,8 @@ backup_file_once() {
     cp -a "$l_src" "${BACKUP_DIR}${l_rel}"
 }
 
+# Voi moi file /etc/* co gia tri sai: comment dong do bang tien to
+# '# CIS-1.5.2: ' (giu lai lich su), tu choi sua neu la symlink
 for l_file in "${a_etc_conflicts[@]+"${a_etc_conflicts[@]}"}"; do
     if [[ -L "$l_file" ]]; then
         echo "ERROR: Refusing to modify symbolic link $l_file" >&2
@@ -174,6 +200,7 @@ for l_file in "${a_etc_conflicts[@]+"${a_etc_conflicts[@]}"}"; do
     tmp_file=""
 done
 
+# Dam bao file 60-fs_sysctl.conf hop le (khong phai symlink / thu muc)
 mkdir -p "$SYSCTL_DIR"
 
 if [[ -L "$CONFIG_FILE" ]]; then
@@ -186,6 +213,9 @@ if [[ -e "$CONFIG_FILE" && ! -f "$CONFIG_FILE" ]]; then
     exit 2
 fi
 
+# Chua co file -> tao moi voi quyen 0644 va ghi dung 1 dong.
+# Da co file -> neu gia tri khong dung (hoac bi khai bao nhieu lan __MULTI__)
+# thi xoa moi dong fs.protected_symlinks cu va them dong dung o cuoi
 if [[ ! -e "$CONFIG_FILE" ]]; then
     install -m 0644 /dev/null "$CONFIG_FILE"
     printf '%s\n' "${l_param} = ${l_expected}" > "$CONFIG_FILE"
@@ -216,11 +246,13 @@ else
     fi
 fi
 
+# Ap dung NGAY vao kernel (khong can reboot)
 if ! sysctl -w "${l_param}=${l_expected}" >/dev/null; then
     echo "ERROR: Failed to apply runtime sysctl ${l_param}=${l_expected}" >&2
     exit 2
 fi
 
+# Kiem tra lai runtime va persistent sau khi sua; sai -> ERROR
 if ! l_after_runtime="$(sysctl -n "$l_param" 2>/dev/null | tr -d '[:space:]')" || [[ "$l_after_runtime" != "$l_expected" ]]; then
     echo "ERROR: Runtime verification failed for ${l_param} (got ${l_after_runtime:-N/A})" >&2
     exit 2

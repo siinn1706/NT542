@@ -1,4 +1,14 @@
 ---
+# =============================================================================
+# record_result.yml - KHO LUU KET QUA THONG NHAT (single source of truth)
+# Moi ket qua (audit, manual, remediation) deu di qua file nay de:
+#   1. chuan hoa du lieu (trim, mac dinh)
+#   2. tao khoa duy nhat run_id|host|rule_id|action
+#   3. kiem tra hop dong du lieu (status hop le voi tung loai action)
+#   4. chong ghi trung 1 rule 2 lan
+#   5. them vao list tong + list rieng cho audit / remediation
+# =============================================================================
+# Chuan hoa input vao bien tam _cis_rec_* (trim khoang trang, gan mac dinh)
 - name: Normalize CIS result record inputs
   ansible.builtin.set_fact:
     _cis_rec_run_id: "{{ cis_effective_run_id | default('') | string | trim }}"
@@ -13,10 +23,17 @@
     _cis_rec_reason: "{{ cis_record_reason | default('') | string | trim }}"
     _cis_rec_extra: "{{ cis_record_extra | default({}) }}"
 
+# Khoa ghep: run_id|host|rule_id|action -> dinh danh duy nhat 1 ket qua
 - name: Compute CIS result composite key
   ansible.builtin.set_fact:
     _cis_rec_key: "{{ _cis_rec_run_id }}|{{ _cis_rec_host }}|{{ _cis_rec_id }}|{{ _cis_rec_action }}"
 
+# Kiem tra hop dong du lieu. Chi chap nhan 1 trong 3 truong hop:
+#   (1) audit/re_audit + Automated: status PASS/FAIL/ERROR
+#   (2) audit/re_audit + Manual: status PASS/FAIL/ERROR/PENDING
+#   (3) remediation + Automated: canonical hop le va status legacy phai
+#       DUNG voi bang anh xa; SKIPPED bat buoc co ly do (reason)
+# Va khoa chua tung xuat hien (khong ghi trung)
 - name: Validate CIS result record contract
   ansible.builtin.assert:
     that:
@@ -54,6 +71,8 @@
       key={{ _cis_rec_key }}, action={{ _cis_rec_action }}, type={{ _cis_rec_type }},
       status={{ _cis_rec_status }}, canonical={{ _cis_rec_canonical }}
 
+# Tao object ket qua: gop cac truong mo rong (actual/expected/...) voi
+# cac truong chuan (key, run_id, host, member, id, name, type, status...)
 - name: Build structured CIS result record
   ansible.builtin.set_fact:
     _cis_rec_obj: >-
@@ -73,21 +92,25 @@
         })
       }}
 
+# Them vao kho chung (dung cho callback plugin xuat JSON bao cao)
 - name: Append CIS result record to unified store
   ansible.builtin.set_fact:
     cis_result_keys: "{{ cis_result_keys + [_cis_rec_key] }}"
     cis_result_records: "{{ cis_result_records + [_cis_rec_obj] }}"
 
+# Sao chep sang list rieng cua audit (summary.yml dem tu list nay)
 - name: Mirror CIS result to legacy audit list
   ansible.builtin.set_fact:
     cis_results: "{{ cis_results + [_cis_rec_obj] }}"
   when: _cis_rec_action in ['audit', 're_audit']
 
+# Sao chep sang list rieng cua remediation (summary_remediation.yml dem)
 - name: Mirror CIS result to legacy remediation list
   ansible.builtin.set_fact:
     cis_remediation_results: "{{ cis_remediation_results + [_cis_rec_obj] }}"
   when: _cis_rec_action == 'remediation'
 
+# In object ra log; callback_plugins/cis_report.py bat output task nay de ghi bao cao
 - name: Record CIS structured result
   ansible.builtin.debug:
     msg: "{{ _cis_rec_obj }}"

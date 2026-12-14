@@ -1,11 +1,29 @@
 ---
+# =============================================================================
+# evidence.yml - THU THAP MINH CHUNG cho 8 chi tieu MANUAL (danh gia thu cong)
+#
+# Voi rule manual, CIS khong cho phep may tu ket luan PASS/FAIL. Playbook nay
+# chi CHUP LAI trang thai hien tai (output lenh) va luu ve may Controller de
+# nguoi danh gia doc va quyet dinh (sau do ghi ket qua bang scripts/manual.py).
+#
+# Cach chay:
+#   ansible-playbook playbooks/evidence.yml -l cis-victim \
+#     -e evidence_run=review-2026... -e evidence_ip=<private_ip victim>
+#
+# Ket qua: reports/<host>/<evidence_run>/<rule_id>.txt (quyen 0600) + target.json
+# =============================================================================
 - name: Collect private evidence for the eight manual controls
   hosts: victim
   gather_facts: false
   become: true
   vars:
+    # Thu muc luu minh chung tren may chay Ansible (Controller)
     archive: "{{ playbook_dir }}/../reports/{{ inventory_hostname }}/{{ evidence_run }}"
   tasks:
+    # Cac rang buoc an toan:
+    #  - chi dung 1 may (tranh tron minh chung nhieu may)
+    #  - ten host / ten lan chay chi gom ky tu an toan (chong path traversal)
+    #  - ansible_host phai trung private_ip va evidence_ip -> chac chan dung may
     - name: Require one named host and a unique evidence run
       ansible.builtin.assert:
         that:
@@ -14,6 +32,7 @@
           - evidence_run is match('^[A-Za-z0-9_-]{1,64}$')
           - ansible_host == private_ip
           - ansible_host == evidence_ip
+    # Tao thu muc cha reports/<host> tren may local (delegate_to localhost)
     - name: Prepare host directory
       ansible.builtin.file:
         path: "{{ archive | dirname }}"
@@ -21,11 +40,15 @@
         mode: '0700'
       delegate_to: localhost
       become: false
+    # Dung "mkdir" (khong co -p) de neu thu muc da ton tai thi LOI ->
+    # khong bao gio ghi de minh chung cu
     - name: Create a new private directory without overwriting earlier evidence
       ansible.builtin.command:
         argv: [mkdir, -m, '0700', '--', "{{ archive }}"]
       delegate_to: localhost
       become: false
+    # Chay lenh CHI DOC cho tung rule manual. no_log: true de output (co the
+    # chua thong tin nhay cam) khong in ra man hinh/log cua Ansible.
     - name: Read current state without making compliance decisions
       ansible.builtin.shell: "{{ item.cmd }}"
       args:
@@ -34,12 +57,17 @@
       register: checks
       no_log: true
       loop:
+        # 6.2.3.30: cau hinh auditd phai la bat bien / dung voi rules.d
+        # augenrules --check: so file rules.d voi audit.rules da sinh;
+        # auditctl -l: rule dang nap trong kernel
         - id: '6.2.3.30'
           cmd: |
             set -e
             augenrules --check || echo 'Check rules.d against generated file'
             auditctl -l
             cat /etc/audit/audit.rules
+        # 1.2.2.1: cap nhat, ban va, phan mem bao mat
+        # xem thoi diem apt update gan nhat, goi con cho cap nhat, version goi chinh
         - id: '1.2.2.1'
           cmd: |
             set -e
@@ -47,8 +75,11 @@
             ls -lt /var/lib/apt/lists/*InRelease
             apt-get -s upgrade
             dpkg-query -W auditd ufw apparmor
+        # 2.1.4: chi cac dich vu can thiet duoc nghe tren mang -> liet ke port dang mo
         - id: '2.1.4'
           cmd: ss -lntup
+        # 3.1.1: IPv6 duoc xac dinh (bat/tat co chu dich)
+        # xem dia chi IPv6, tham so kernel, gia tri disable_ipv6 va cau hinh sysctl
         - id: '3.1.1'
           cmd: |
             set -e
@@ -56,6 +87,9 @@
             cat /proc/cmdline
             for f in /proc/sys/net/ipv6/conf/*/disable_ipv6; do echo "$f $(cat "$f")"; done
             grep -hE '^[^#]*disable_ipv6' /etc/sysctl.conf /etc/sysctl.d/*.conf || true
+        # 6.1.1.1.4: quyen truy cap file log journald
+        # liet ke quyen/owner tung file + ACL; neu khong co getfacl thi dung
+        # doan python nho doc xattr system.posix_acl_* de lay ACL
         - id: '6.1.1.1.4'
           cmd: |
             set -e
@@ -74,12 +108,16 @@
                 fi
               fi
             done
+        # 6.1.1.1.5: xoay vong (rotation) log journald
+        # in cau hinh journald hop nhat, dung luong journal, dung luong /var/log
         - id: '6.1.1.1.5'
           cmd: |
             set -e
             systemd-analyze cat-config systemd/journald.conf
             journalctl --disk-usage
             df -h /var/log
+    # 2 rule manual con lai (1.1.1.11 module filesystem, 7.1.13 file SUID/SGID)
+    # dung lai script audit cua member3 de thu thap
     - name: Collect filesystem evidence
       ansible.builtin.script:
         cmd: "{{ playbook_dir }}/../roles/member3/files/audit/{{ item }}.sh"
@@ -88,6 +126,8 @@
       register: filesystem
       changed_when: false
       no_log: true
+    # Ghi tung output thanh <rule_id>.txt, quyen 0600 (chi chu so huu doc duoc)
+    # item.item.id voi checks (dict) / item.item voi filesystem (chuoi rule id)
     - name: Save evidence locally with restrictive permissions
       ansible.builtin.copy:
         content: "{{ item.stdout }}\n"
@@ -97,6 +137,8 @@
       no_log: true
       delegate_to: localhost
       become: false
+    # target.json: ghi ro bo minh chung nay thuoc host/IP/lan chay nao
+    # -> scripts/manual.py dung file nay de rang buoc ket luan voi dung may
     - name: Bind this complete evidence set to the selected target
       ansible.builtin.copy:
         content: "{{ {'host': inventory_hostname, 'ip': ansible_host, 'run': evidence_run} | to_json }}"

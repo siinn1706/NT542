@@ -1,19 +1,35 @@
 #!/usr/bin/env bash
+# =============================================================================
+# REMEDIATION CIS 1.1.1.2 - Vo hieu hoa kernel module 'freevxfs'
+# Cac buoc:
+#   1. Thu thap trang thai (giong audit): co tren dia? dang nap? dang dung? built-in?
+#   2. Neu built-in hoac dang dung -> DUNG, exit 3 (yeu cau xu ly thu cong)
+#   3. Neu dang nap -> go module khoi kernel (lenh go thuong, roi lenh go cuong che)
+#   4. Ghi /etc/modprobe.d/60-freevxfs.conf: 'install freevxfs /bin/false' + 'blacklist freevxfs'
+#      va comment cac dong install khac cua module trong /etc/modprobe.d
+#   5. Kiem tra lai sau khi sua
+# Moi file truoc khi sua deu duoc backup vao /var/backups/cis-1.1.1.2.*
+# Ma thoat: 0 = thanh cong / da dat, 2 = loi, 3 = can can thiep thu cong
+# =============================================================================
 
+# Che do an toan: loi la dung (-e), cam bien chua khai bao (-u), loi trong pipe (pipefail)
 set -euo pipefail
 export LC_ALL=C
 shopt -s nullglob
 
+# Thong tin rule: module can vo hieu hoa
 l_rule_id="1.1.1.2"
 l_mod_name="freevxfs"
 l_fs_regex="freevxfs|vxfs"
 
+# CIS_TEST_ROOT chi dung cho unit test (cay thu muc gia lap). Chay that = rong
 l_root="${CIS_TEST_ROOT:-}"
 if [[ -n "$l_root" ]]; then
     l_root="$(readlink -e "$l_root" 2>/dev/null || printf '%s' "$l_root")"
     l_root="${l_root%/}"
 fi
 
+# Chay that thi bat buoc la root (de go module va ghi /etc/modprobe.d)
 if [[ -z "$l_root" && "$EUID" -ne 0 ]]; then
     echo "ERROR: Root privileges required" >&2
     exit 2
@@ -25,6 +41,8 @@ PROC_FILESYSTEMS="${l_root}/proc/filesystems"
 SYS_MODULE_DIR="${l_root}/sys/module"
 MOD_ROOT_USR="${l_root}/usr/lib/modules"
 MOD_ROOT_LIB="${l_root}/lib/modules"
+# CONFIG_FILE: file cau hinh rieng cho rule, vd /etc/modprobe.d/60-cramfs.conf
+# BACKUP_BASE: noi luu ban sao file truoc khi sua (de khoi phuc khi can)
 MODPROBE_DIR="${l_root}/etc/modprobe.d"
 CONFIG_FILE="${MODPROBE_DIR}/60-${l_mod_name}.conf"
 BACKUP_BASE="${l_root}/var/backups"
@@ -40,6 +58,7 @@ if ! l_kver="$(uname -r 2>/dev/null)" || [[ -z "$l_kver" ]]; then
 fi
 
 tmp_file=""
+# trap EXIT: du script ket thuc kieu gi cung xoa file tam
 trap 'rm -f "${tmp_file:-}"' EXIT
 
 BACKUP_DIR=""
@@ -51,6 +70,9 @@ l_mounted="false"
 l_refcnt="0"
 l_holders="-"
 
+# Ham doc TRANG THAI RUNTIME cua module: co dang nap (loaded)? co dang
+# duoc dung (in_use: refcnt>0, co holder, dang mount)? Goi lai nhieu lan
+# de kiem tra truoc va sau khi go module.
 inspect_runtime_state() {
     local l_mod_row="" l_sys_refcnt=""
     l_loaded="false"
@@ -96,6 +118,7 @@ l_blacklisted="false"
 l_install_blocked="false"
 a_seen_dirs=()
 
+# Tim file .ko cua module tren dia (giong script audit)
 for l_kdir in "${MOD_ROOT_USR}"/* "${MOD_ROOT_LIB}"/*; do
     [[ -d "$l_kdir" ]] || continue
     l_resolved="$(readlink -e "$l_kdir" 2>/dev/null || true)"
@@ -125,11 +148,13 @@ for l_kdir in "${MOD_ROOT_USR}"/* "${MOD_ROOT_LIB}"/*; do
 done
 
 inspect_runtime_state
+# Luu trang thai BAN DAU de ghi vao file backup
 l_initial_loaded="$l_loaded"
 l_initial_refcnt="$l_refcnt"
 l_initial_holders="$l_holders"
 l_initial_mounted="$l_mounted"
 
+# Kiem tra module co built-in trong kernel khong
 for l_builtin_file in "${MOD_ROOT_USR}/${l_kver}/modules.builtin" "${MOD_ROOT_LIB}/${l_kver}/modules.builtin"; do
     if [[ -r "$l_builtin_file" ]] && grep -Eq "(^|/)${l_mod_name}\.ko(\.[^[:space:]]+)?$" "$l_builtin_file"; then
         l_builtin="true"
@@ -143,6 +168,7 @@ if [[ "$l_loaded" == "false" && -r "$PROC_FILESYSTEMS" ]]; then
     fi
 fi
 
+# Doc cau hinh modprobe hop nhat de biet da blacklist / install-block chua
 if ! l_modcfg="$(modprobe --showconfig 2>&1)"; then
     echo "ERROR: Cannot read modprobe configuration for ${l_rule_id}: ${l_modcfg}" >&2
     exit 2
@@ -157,28 +183,34 @@ if [[ -n "$l_last_install" ]] && grep -Eq "^install[[:space:]]+${l_mod_name}[[:s
     l_install_blocked="true"
 fi
 
+# AN TOAN: built-in -> khong the go bang modprobe -> exit 3 (can can thiep thu cong)
 if [[ "$l_builtin" == "true" ]]; then
     echo "MANUAL INTERVENTION REQUIRED: kernel module '$l_mod_name' is built into the running kernel (${l_kver}) and cannot be unloaded or disabled via modprobe." >&2
     exit 3
 fi
 
+# AN TOAN: module dang duoc dung -> KHONG tu dong go (co the lam hong he thong)
 if [[ "$l_in_use" == "true" ]]; then
     echo "MANUAL INTERVENTION REQUIRED: kernel module '$l_mod_name' is currently in use (refcnt=${l_refcnt}, holders=${l_holders}, mounted=${l_mounted}). Refusing to unload module or alter modprobe config automatically." >&2
     exit 3
 fi
 
+# Khong co module tren may -> da dat, khong can lam gi (idempotent)
 if [[ "$l_loaded" == "false" && "$l_exists" == "false" ]]; then
     echo "CHANGED=false"
     echo "Module '$l_mod_name' is not available on this system; no remediation needed."
     exit 0
 fi
 
+# Da go + da blacklist + da chan install -> da dat, thoat
 if [[ "$l_loaded" == "false" && "$l_blacklisted" == "true" && "$l_install_blocked" == "true" ]]; then
     echo "CHANGED=false"
     echo "Module '$l_mod_name' is already unloaded and disabled."
     exit 0
 fi
 
+# Tao thu muc backup /var/backups/cis-<rule>.XXXXXXXX (chi tao 1 lan khi
+# that su can sua) va ghi lai trang thai runtime ban dau cua module
 ensure_backup_dir() {
     if [[ -z "$BACKUP_DIR" ]]; then
         mkdir -p "$BACKUP_BASE"
@@ -193,6 +225,8 @@ ensure_backup_dir() {
     fi
 }
 
+# Sao luu 1 file vao thu muc backup (giu nguyen cay thu muc, cp -a giu quyen/owner).
+# Moi file chi backup 1 lan du bi sua nhieu lan.
 backup_file_once() {
     local l_src="$1"
     local l_rel="${l_src#"${l_root}"}"
@@ -205,8 +239,11 @@ backup_file_once() {
     cp -a "$l_src" "${BACKUP_DIR}${l_rel}"
 }
 
+# Co danh dau co thay doi gi tren he thong khong
 l_changed="false"
 
+# BUOC 1: Neu module dang nap -> go ra khoi kernel.
+# Kiem tra lai in_use ngay truoc khi go (tranh race condition).
 if [[ "$l_loaded" == "true" ]]; then
     inspect_runtime_state
     if [[ "$l_in_use" == "true" ]]; then
@@ -215,6 +252,7 @@ if [[ "$l_loaded" == "true" ]]; then
     fi
 
     ensure_backup_dir
+    # Go module khoi kernel; neu chua go duoc thi thu lenh go cuong che ben duoi
     modprobe -r "$l_mod_name" 2>/dev/null || true
     inspect_runtime_state
 
@@ -234,9 +272,11 @@ if [[ "$l_loaded" == "true" ]]; then
     l_changed="true"
 fi
 
+# BUOC 2: Cau hinh modprobe de module KHONG THE nap lai (ke ca sau reboot)
 if [[ "$l_exists" == "true" || "$l_initial_loaded" == "true" ]]; then
     mkdir -p "$MODPROBE_DIR"
 
+    # Chong tan cong symlink: khong ghi vao file cau hinh neu no la symlink
     if [[ -L "$CONFIG_FILE" ]]; then
         echo "ERROR: Configuration file $CONFIG_FILE is a symbolic link" >&2
         exit 2
@@ -247,6 +287,9 @@ if [[ "$l_exists" == "true" || "$l_initial_loaded" == "true" ]]; then
         exit 2
     fi
 
+    # Quet moi file .conf: dong 'install <mod> <lenh khac>' (cho phep nap module)
+    # se bi COMMENT lai bang tien to '# CIS-<rule>: ' (khong xoa, de truy vet).
+    # Chi ghi file khi noi dung thay doi (cmp), va backup truoc khi ghi.
     for l_file in "${MODPROBE_DIR}"/*.conf; do
         [[ -f "$l_file" && ! -L "$l_file" ]] || continue
         if [[ ! -r "$l_file" ]]; then
@@ -274,6 +317,10 @@ if [[ "$l_exists" == "true" || "$l_initial_loaded" == "true" ]]; then
         tmp_file=""
     done
 
+    # Dam bao file 60-<mod>.conf co du 2 dong:
+    #   install <mod> /bin/false  -> chan modprobe nap module
+    #   blacklist <mod>           -> chan tu dong nap theo alias
+    # Thieu dong nao thi them dong do (backup file truoc khi sua)
     l_need_install="false"
     l_need_blacklist="false"
     if [[ ! -e "$CONFIG_FILE" ]]; then
@@ -307,6 +354,8 @@ fi
 
 inspect_runtime_state
 if [[ "$l_loaded" == "true" ]]; then
+    # BUOC 3: KIEM TRA SAU KHI SUA: module khong con nap, modprobe da
+    # blacklist va install-block co hieu luc. Sai bat ky dieu gi -> exit 2 (ERROR)
     echo "ERROR: Post-remediation check failed: '$l_mod_name' is still loaded" >&2
     exit 2
 fi
@@ -329,6 +378,7 @@ if [[ "$l_exists" == "true" || "$l_initial_loaded" == "true" ]]; then
     fi
 fi
 
+# In vi tri backup va co CHANGED de Ansible / nguoi doc log biet da thay doi gi
 if [[ -n "$BACKUP_DIR" ]]; then
     echo "BACKUP_DIR=${BACKUP_DIR}"
 fi

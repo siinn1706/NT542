@@ -1,8 +1,19 @@
 ---
+# =============================================================================
+# CIS 1.5.2 - audit.yml
+# Tham so kernel fs.protected_symlinks = 1.
+# Ly do: chan tan cong symlink trong thu muc ai cung ghi duoc (vd /tmp):
+# chi cho di theo symlink khi nguoi dung la chu symlink hoac chu thu muc.
+# -----------------------------------------------------------------------------
+# AUDIT: goi _check.yml roi ghi ket qua vao bao cao (khong sua he thong)
+# =============================================================================
+# Buoc 1: chay phan kiem tra (file _check.yml) de lay trang thai thuc te
 - name: "1.5.2 | Execute CIS check"
   ansible.builtin.import_tasks:
     file: 1.5.2_check.yml
 
+# Buoc 2: gui ket qua sang common/report.yml de ghi vao bao cao
+# (id, ten rule, status, gia tri thuc te / mong doi / mac dinh)
 - name: "1.5.2 | Submit CIS result"
   ansible.builtin.include_role:
     name: common

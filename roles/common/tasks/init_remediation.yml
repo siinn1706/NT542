@@ -1,4 +1,11 @@
 ---
+# =============================================================================
+# init_remediation.yml - KHOI TAO trang thai bao cao cho lan REMEDIATION
+# Tuong tu init.yml nhung:
+# - chi tinh rule Automated (rule Manual khong tu dong sua)
+# - ho tro chay 1 rule rieng (cis_rule=<id>) -> mong doi dung 1 ket qua
+# =============================================================================
+# Sinh run_id neu nguoi dung khong truyen (giong init.yml)
 - name: Generate CIS remediation run identifier
   ansible.builtin.set_fact:
     cis_generated_run_id: >-
@@ -6,6 +13,10 @@
   run_once: true
   when: (cis_run_id | default('') | string | trim | length) == 0
 
+# Reset bien trang thai va tinh so rule mong doi:
+# - Neu validate_members da tinh cis_expected_remediation_ids (tu controls.csv) thi dung luon
+# - Neu chay 1 rule rieng -> mong doi 1 ket qua
+# - Con lai: so member x 5 rule tu dong
 - name: Initialize CIS remediation report state
   ansible.builtin.set_fact:
     cis_effective_run_id: >-
@@ -43,6 +54,7 @@
         )
       }}
 
+# Chi chap nhan action = remediation, run_id va rule khong rong
 - name: Validate CIS remediation initialization
   ansible.builtin.assert:
     that:
@@ -51,6 +63,7 @@
       - (cis_effective_rule | length) > 0
     fail_msg: "Invalid CIS remediation run initialization."
 
+# In thong tin lan chay (expected_manual = 0 vi remediation chi lam rule tu dong)
 - name: Display CIS run metadata
   ansible.builtin.debug:
     msg:

@@ -1,8 +1,26 @@
 #!/usr/bin/env bash
+# =============================================================================
+# AUDIT CIS 6.1.2.9 - rsyslog phai gui log ve may chu log tap trung (qua TLS)
+# Script phan tich TINH file cau hinh rsyslog (/etc/rsyslog.conf + tat ca file
+# include nhu /etc/rsyslog.d/*.conf) bang mot bo parser Python nhung ben trong.
+# Dieu kien PASS: co it nhat 1 action omfwd DANG HOAT DONG thoa man:
+#   protocol=tcp, StreamDriver=gtls (TLS), StreamDriverMode=1 (bat buoc ma hoa),
+#   StreamDriverAuthMode=x509/name (xac thuc ten may chu trong chung chi),
+#   StreamDriverPermittedPeers khong rong, khong wildcard,
+#   khop target/port/peer mong doi (CIS_TLS_TARGET/PORT/PEER) va gui MOI log
+#   (khong nam trong if, khong loc theo selector hep).
+# Cau hinh forward kieu cu (@@host) ma khong co TLS -> FAIL.
+# RuntimeDelivery luon UNVERIFIED: audit chi doc cau hinh; viec log toi noi duoc
+# kiem chung rieng bang verify_application.
+# Output 'Config=PASS|FAIL|ERROR, RuntimeDelivery=UNVERIFIED, ...'
+# exit 0 = PASS, 1 = FAIL, 2 = ERROR
+# =============================================================================
 
+# Khong dung -e: ma thoat cua Python duoc tra thang ra ngoai
 set -uo pipefail
 export LC_ALL=C
 
+# File cau hinh goc (test co the doi qua CIS_RSYSLOG_CONF); khong doc duoc -> ERROR
 CONF_PATH="${CIS_RSYSLOG_CONF:-/etc/rsyslog.conf}"
 
 if [[ ! -e "$CONF_PATH" || ! -r "$CONF_PATH" ]]; then
@@ -10,26 +28,32 @@ if [[ ! -e "$CONF_PATH" || ! -r "$CONF_PATH" ]]; then
     exit 2
 fi
 
+# Can python3 de chay parser
 if ! command -v python3 >/dev/null 2>&1; then
     echo "Config=ERROR, RuntimeDelivery=UNVERIFIED, Reason=python3 unavailable for rsyslog configuration analysis"
     exit 2
 fi
 
+# Chay chuong trinh Python ben duoi (truyen qua stdin), tham so la duong dan file cau hinh.
+# Ma thoat cua python3 la ma thoat cua script.
 python3 - "$CONF_PATH" <<'PYEOF'
 import glob
 import os
 import re
 import sys
 
+# Cac tu khoa doi tuong RainerScript (dang ten(...)); gioi han do sau include de tranh vong lap vo han
 OBJECT_KEYWORDS = {"global", "action", "include", "input", "ruleset", "module"}
 BOOL_LITERALS = {"on": "on", "off": "off", "true": "true", "false": "false"}
 MAX_INCLUDE_DEPTH = 32
 
 
+# Loi cau hinh khong phan tich duoc -> ket qua ERROR (exit 2)
 class ConfigParseError(Exception):
     pass
 
 
+# Token: 1 don vi tu vung (tu, chuoi, dau ngoac...) kem vi tri dong/cot
 class Token:
     __slots__ = ("kind", "value", "line", "start", "end")
 
@@ -41,6 +65,7 @@ class Token:
         self.end = end
 
 
+# ActionEntry: 1 action(...) tim duoc: tham so, file, dong, ruleset chua no, bo loc
 class ActionEntry:
     __slots__ = ("params", "file", "line", "ruleset", "filter")
 
@@ -52,6 +77,8 @@ class ActionEntry:
         self.filter = filter_desc
 
 
+# action_filter: xac dinh action co bi gioi han log khong (nam trong if/else,
+# hoac co selector khac '*.*' nhu 'auth.*') -> rong nghia la nhan MOI log
 def action_filter(tokens, idx, brace_stack, norm_text):
     """Describe what limits which messages reach the action at tokens[idx].
 
@@ -71,6 +98,10 @@ def action_filter(tokens, idx, brace_stack, norm_text):
     return f"selector {prefix!r}"
 
 
+# ParseState: trang thai gom trong qua trinh phan tich nhieu file:
+#   global_params / legacy_global: tham so global() va $Directive kieu cu
+#   actions: danh sach action; bound_rulesets: ruleset thuc su duoc gan vao input
+#   legacy_forwards: dong forward kieu cu (@host / @@host); parsed_files: file da doc
 class ParseState:
     def __init__(self):
         self.global_params = {}
@@ -81,6 +112,7 @@ class ParseState:
         self.parsed_files = []
 
 
+# validate_env: doc va kiem tra gia tri mong doi tu bien moi truong (target, port, peer)
 def validate_env():
     target = os.environ.get("CIS_TLS_TARGET", "").strip()
     port_raw = os.environ.get("CIS_TLS_PORT", "").strip()
@@ -103,6 +135,8 @@ def validate_env():
     return target or None, port, peer or None
 
 
+# tokenize: chuyen van ban cau hinh thanh danh sach token, xu ly chuoi co nhay,
+# comment #, comment /* */, dau ngoac va xuong dong
 def tokenize(raw_text, filepath):
     text = raw_text.replace("\r\n", "\n").replace("\r", "\n")
     tokens = []
@@ -250,6 +284,7 @@ def tokenize(raw_text, filepath):
     return text, tokens
 
 
+# next_sig_index: bo qua token xuong dong de tim token co nghia tiep theo
 def next_sig_index(tokens, idx):
     n = len(tokens)
     while idx < n and tokens[idx].kind == "NEWLINE":
@@ -257,6 +292,7 @@ def next_sig_index(tokens, idx):
     return idx
 
 
+# parse_array: phan tich mang ["a", "b"] trong tham so
 def parse_array(tokens, idx, filepath):
     open_tok = tokens[idx]
     idx = next_sig_index(tokens, idx + 1)
@@ -292,6 +328,7 @@ def parse_array(tokens, idx, filepath):
     )
 
 
+# parse_object_call: phan tich ten(key="value" ...) -> dict tham so (ten khoa viet thuong)
 def parse_object_call(tokens, idx, filepath):
     keyword_tok = tokens[idx]
     idx = next_sig_index(tokens, idx + 1)
@@ -355,6 +392,7 @@ def parse_object_call(tokens, idx, filepath):
     )
 
 
+# resolve_include_targets: mo rong mau include (glob) thanh danh sach file, sap xep
 def resolve_include_targets(pattern, base_dir):
     if not pattern:
         return []
@@ -367,6 +405,9 @@ def resolve_include_targets(pattern, base_dir):
     return [p for p in candidates if os.path.isfile(p)]
 
 
+# parse_text: duyet token cua 1 file: nhan dien global(), action(), include(),
+# ruleset(), input(), khoi if/else { }, dong $Directive kieu cu va dong forward kieu cu;
+# goi de quy cho file duoc include
 def parse_text(raw_text, filepath, state, include_stack):
     norm_text, tokens = tokenize(raw_text, filepath)
     base_dir = os.path.dirname(os.path.abspath(filepath))
@@ -594,6 +635,7 @@ def parse_text(raw_text, filepath, state, include_stack):
         )
 
 
+# parse_file: doc 1 file (chong include vong lap / qua sau) roi goi parse_text
 def parse_file(filepath, state, include_stack):
     real_path = os.path.realpath(filepath)
     if real_path in include_stack:
@@ -615,6 +657,7 @@ def parse_file(filepath, state, include_stack):
         include_stack.remove(real_path)
 
 
+# normalize_peers: chuan hoa PermittedPeers thanh list (chap nhan mang hoac chuoi phay)
 def normalize_peers(raw_peers):
     if raw_peers is None:
         return []
@@ -627,6 +670,10 @@ def normalize_peers(raw_peers):
     return items
 
 
+# evaluate_omfwd_action: cham 1 action omfwd, tra ve 2 nhom loi:
+#   base_issues    : loi bao mat co ban (khong tcp, khong gtls, mode != 1, auth sai,
+#                    peers rong/wildcard, file CA rong)
+#   endpoint_issues: khong khop target/port/peer mong doi hoac chi gui log da loc
 def evaluate_omfwd_action(action, state, expected_target, expected_port, expected_peer):
     params = action.params
     loc = f"{action.file}:{action.line}"
@@ -722,6 +769,13 @@ def evaluate_omfwd_action(action, state, expected_target, expected_port, expecte
     }
 
 
+# main: luong chinh
+#   1. doc tham so mong doi, phan tich toan bo cau hinh
+#   2. loc action omfwd; chi tinh action o ruleset mac dinh hoac ruleset da duoc gan
+#   3. co forward kieu cu khong TLS -> FAIL
+#   4. khong co omfwd hoat dong -> FAIL
+#   5. co loi bao mat co ban -> FAIL; khong action nao khop dich -> FAIL
+#   6. con lai -> PASS, in thong tin action dat yeu cau
 def main():
     if len(sys.argv) != 2:
         print("Config=ERROR, RuntimeDelivery=UNVERIFIED, Reason=Missing configuration path argument")

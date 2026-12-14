@@ -1,4 +1,10 @@
 ---
+# =============================================================================
+# ROLE setup_controller - tasks/ssh.yml
+# Thiet lap SSH tu Controller -> Victim bang khoa rieng (ed25519), co xac minh host key
+# (known_hosts) de chong tan cong man-in-the-middle.
+# =============================================================================
+# Thu muc ~/.ssh quyen 0700
 - name: Ensure controller SSH directory exists
   ansible.builtin.file:
     path: "{{ controller_home }}/.ssh"
@@ -7,6 +13,7 @@
     group: "{{ controller_user }}"
     mode: '0700'
 
+# Sinh cap khoa SSH rieng cho Controller (khong dung lai khoa ca nhan)
 - name: Generate dedicated controller SSH key
   ansible.builtin.command:
     cmd: >-
@@ -16,11 +23,13 @@
       -C cis-controller
     creates: "{{ controller_ssh_key_path }}"
 
+# Doc khoa cong de dua sang Victim
 - name: Read controller public key
   ansible.builtin.slurp:
     src: "{{ controller_ssh_key_path }}.pub"
   register: controller_public_key
 
+# Them khoa cong vao authorized_keys cua Victim
 - name: Authorize controller SSH key on victim
   ansible.builtin.lineinfile:
     path: /home/ubuntu/.ssh/authorized_keys
@@ -34,12 +43,14 @@
   loop: "{{ groups['victim'] }}"
   become: true
 
+# Doc host key that cua Victim (doc truc tiep tren Victim, khong tin mang)
 - name: Read victim SSH host public key
   ansible.builtin.slurp:
     src: /etc/ssh/ssh_host_ed25519_key.pub
   delegate_to: "{{ groups['victim'][0] }}"
   register: victim_host_key
 
+# Ghi host key vao known_hosts cua Controller -> SSH khong hoi 'yes/no' va phat hien gia mao
 - name: Register victim in controller known_hosts
   ansible.builtin.known_hosts:
     path: "{{ controller_home }}/.ssh/known_hosts"
@@ -49,6 +60,7 @@
       {{ victim_host_key.content | b64decode | trim }}
     state: present
 
+# Thu SSH that tu Controller sang Victim (BatchMode, StrictHostKeyChecking=yes)
 - name: Verify SSH from controller to victim
   ansible.builtin.command:
     argv:
@@ -66,6 +78,7 @@
   register: controller_ssh_test
   changed_when: false
 
+# In ket qua thu SSH
 - name: Display controller SSH test result
   ansible.builtin.debug:
     msg: "{{ controller_ssh_test.stdout }}"

@@ -1,22 +1,35 @@
+# =============================================================================
+# File MAU inventory. File that inventory/hosts.ini do role provision tu sinh
+# (template roles/provision/templates/hosts.ini.j2) sau khi tao EC2.
+# Inventory = danh sach may ma Ansible se ket noi toi, chia theo nhom.
+# =============================================================================
+
+# Nhom local: chinh may dang chay Ansible (dung cho provision/destroy goi AWS API)
 [local]
 localhost ansible_connection=local
 
+# Nhom victim: may Ubuntu 24.04 bi audit/remediation theo CIS
+# private_ip: IP noi bo trong VPC, cac playbook dung de kiem tra dung may
 [victim]
 cis-victim private_ip=VICTIM_PRIVATE_IP
 
 [victim:vars]
+# IP public lay tu bien moi truong VICTIM_PUBLIC_IP
 ansible_host={{ lookup('env', 'VICTIM_PUBLIC_IP') }}
 
+# Nhom controller: may chay Ansible CIS va nhan log TLS tu victim
 [controller]
 cis-controller private_ip=CONTROLLER_PRIVATE_IP
 
 [controller:vars]
 ansible_host={{ lookup('env', 'CONTROLLER_PUBLIC_IP') }}
 
+# Nhom cha aws_ec2 gom ca victim va controller
 [aws_ec2:children]
 victim
 controller
 
+# Bien dung chung cho moi may EC2
 [aws_ec2:vars]
 ansible_user=ubuntu
 ansible_ssh_private_key_file=~/.ssh/cis-benchmark.pem

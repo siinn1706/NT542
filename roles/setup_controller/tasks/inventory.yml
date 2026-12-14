@@ -1,22 +1,31 @@
 ---
+# =============================================================================
+# ROLE setup_controller - tasks/inventory.yml
+# Sinh inventory + ansible.cfg rieng tren Controller (Victim dung IP private, noi bo VPC)
+# roi kiem tra Controller dieu khien duoc Victim voi quyen root.
+# =============================================================================
+# Thu muc inventory tren Controller
 - name: Create controller inventory directory
   ansible.builtin.file:
     path: "{{ controller_project_path }}/inventory"
     state: directory
     mode: '0755'
 
+# Tu template hosts.ini.j2: Victim dung IP private + khoa SSH rieng cua Controller
 - name: Generate controller private inventory
   ansible.builtin.template:
     src: hosts.ini.j2
     dest: "{{ controller_project_path }}/inventory/hosts.ini"
     mode: '0600'
 
+# Tu template ansible.cfg.j2: bat host_key_checking, chi dinh roles_path, callback...
 - name: Generate controller Ansible configuration
   ansible.builtin.template:
     src: ansible.cfg.j2
     dest: "{{ controller_project_path }}/ansible.cfg"
     mode: '0644'
 
+# Chay 'ansible victim -m ping' tu Controller
 - name: Test Ansible connectivity from controller
   ansible.builtin.command:
     cmd: "{{ controller_venv_path }}/bin/ansible victim -m ping"
@@ -24,10 +33,12 @@
   register: controller_ping_result
   changed_when: false
 
+# In ket qua ping
 - name: Display controller ping result
   ansible.builtin.debug:
     msg: "{{ controller_ping_result.stdout_lines }}"
 
+# Kiem tra become (sudo) hoat dong: whoami phai ra root
 - name: Verify controller privilege escalation
   ansible.builtin.command:
     cmd: "{{ controller_venv_path }}/bin/ansible victim -b -m command -a whoami"
@@ -35,10 +46,12 @@
   register: controller_sudo_result
   changed_when: false
 
+# In ket qua sudo
 - name: Display controller sudo result
   ansible.builtin.debug:
     msg: "{{ controller_sudo_result.stdout_lines }}"
 
+# Bat buoc ket qua la root, neu khong thi dung (remediation can quyen root)
 - name: Validate controller root access to victim
   ansible.builtin.assert:
     that:

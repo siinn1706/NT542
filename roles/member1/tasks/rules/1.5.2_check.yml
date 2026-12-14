@@ -1,4 +1,14 @@
 ---
+# =============================================================================
+# CIS 1.5.2 - check.yml
+# Tham so kernel fs.protected_symlinks = 1.
+# Ly do: chan tan cong symlink trong thu muc ai cung ghi duoc (vd /tmp):
+# chi cho di theo symlink khi nguoi dung la chu symlink hoac chu thu muc.
+# -----------------------------------------------------------------------------
+# CHECK: chay script audit tren Victim va ket luan PASS/FAIL/ERROR.
+# Duoc dung lai o ca audit va remediation (kiem tra truoc va sau khi sua)
+# =============================================================================
+# Chay script audit tren Victim (chi doc), rc: 0=dat, 1=khong dat, khac=loi
 - name: "1.5.2 | Run fs.protected_symlinks audit script"
   ansible.builtin.script:
     cmd: "{{ role_path }}/files/audit/1.5.2.sh"
@@ -8,6 +18,7 @@
   failed_when: false
   check_mode: false
 
+# Tach gia tri thuc te tu output cua script (KEY=VALUE hoac output stat)
 - name: "1.5.2 | Extract actual values"
   ansible.builtin.set_fact:
     rule_1_5_2_state: >-
@@ -54,6 +65,10 @@
         | list
       }}
 
+# KET LUAN PASS / FAIL / ERROR dua tren ma thoat (rc) cua script + gia tri:
+#   rc=0 va gia tri dung yeu cau -> PASS
+#   rc=1 (script xac nhan khong dat) -> FAIL
+#   con lai (rc la, thieu du lieu, co loi stderr) -> ERROR
 - name: "1.5.2 | Evaluate CIS compliance"
   ansible.builtin.set_fact:
     rule_1_5_2_status: >-

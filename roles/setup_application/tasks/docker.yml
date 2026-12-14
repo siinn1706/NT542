@@ -1,4 +1,10 @@
 ---
+# =============================================================================
+# ROLE setup_application - tasks/docker.yml
+# Cai Docker va TAT 'ip-forward' tu dong cua Docker: neu khong, Docker se bat
+# net.ipv4.ip_forward=1 -> lam FAIL rule CIS 3.3.1.1 (member2).
+# =============================================================================
+# Cai docker.io tu kho Ubuntu
 - name: Install Docker
   ansible.builtin.apt:
     name: docker.io
@@ -6,23 +12,27 @@
     update_cache: true
     cache_valid_time: 3600
 
+# Thu muc /etc/docker
 - name: Create Docker configuration directory
   ansible.builtin.file:
     path: /etc/docker
     state: directory
     mode: '0755'
 
+# Kiem tra da co daemon.json chua
 - name: Check existing Docker daemon configuration
   ansible.builtin.stat:
     path: /etc/docker/daemon.json
   register: docker_daemon_file
 
+# Doc noi dung cu (de gop, khong ghi de tuy chinh cua admin)
 - name: Read existing Docker daemon configuration
   ansible.builtin.slurp:
     src: /etc/docker/daemon.json
   register: docker_daemon_existing
   when: docker_daemon_file.stat.exists
 
+# Parse JSON cu thanh dict (rong neu chua co)
 - name: Preserve existing Docker configuration
   ansible.builtin.set_fact:
     docker_daemon_config: >-
@@ -32,6 +42,7 @@
         else {}
       }}
 
+# Gop them 'ip-forward': false, kiem tra bang dockerd --validate truoc khi ghi, co backup
 - name: Disable automatic Docker IP forwarding
   ansible.builtin.copy:
     content: |
@@ -44,6 +55,7 @@
     validate: '/usr/bin/dockerd --validate --config-file=%s'
   register: docker_config_result
 
+# Enable + start Docker; restart neu cau hinh vua doi
 - name: Enable and start Docker service
   ansible.builtin.systemd_service:
     name: docker

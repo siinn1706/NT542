@@ -1,4 +1,8 @@
 ---
+# =============================================================================
+# ROLE setup_controller - defaults
+# User/thu muc tren Controller, phien ban Ansible co dinh, goi can cai, duong dan khoa SSH.
+# =============================================================================
 controller_user: ubuntu
 controller_home: /home/ubuntu
 

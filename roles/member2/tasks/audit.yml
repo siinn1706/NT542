@@ -1,24 +1,37 @@
 ---
+# =============================================================================
+# member2/tasks/audit.yml - Danh sach AUDIT cua MEMBER2 - nhom Network / Remote Access
+# Goi tu playbooks/audit.yml (loop qua cis_members).
+# Automated: 3.3.1.1-3.3.1.3 (tat IPv4 forwarding), 4.1.4 (UFW outgoing deny), 5.1.24 (sshd ListenAddress)
+# Manual   : 2.1.4 (chi dich vu can thiet duoc listen), 3.1.1 (xac dinh trang thai IPv6)
+# =============================================================================
+# Audit rule 3.3.1.1: goi rules/3.3.1.1_audit.yml (import_tasks: nap san luc parse playbook, luon chay)
 - name: "Audit CIS Rule 3.3.1.1"
   ansible.builtin.import_tasks:
     file: rules/3.3.1.1_audit.yml
 
+# Audit rule 3.3.1.2: goi rules/3.3.1.2_audit.yml (import_tasks: nap san luc parse playbook, luon chay)
 - name: "Audit CIS Rule 3.3.1.2"
   ansible.builtin.import_tasks:
     file: rules/3.3.1.2_audit.yml
 
+# Audit rule 3.3.1.3: goi rules/3.3.1.3_audit.yml (import_tasks: nap san luc parse playbook, luon chay)
 - name: "Audit CIS Rule 3.3.1.3"
   ansible.builtin.import_tasks:
     file: rules/3.3.1.3_audit.yml
 
+# Audit rule 4.1.4: goi rules/4.1.4_audit.yml (import_tasks: nap san luc parse playbook, luon chay)
 - name: "Audit CIS Rule 4.1.4"
   ansible.builtin.import_tasks:
     file: rules/4.1.4_audit.yml
 
+# Audit rule 5.1.24: goi rules/5.1.24_audit.yml (import_tasks: nap san luc parse playbook, luon chay)
 - name: "Audit CIS Rule 5.1.24"
   ansible.builtin.import_tasks:
     file: rules/5.1.24_audit.yml
 
+# Dua ket qua 2 rule MANUAL cua member vao bao cao (common/manual.yml).
+# Rule manual do nguoi danh gia dua tren minh chung, khong tu dong ket luan
 - name: Load Manual CIS results
   ansible.builtin.include_role:
     name: common

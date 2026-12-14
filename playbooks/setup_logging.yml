@@ -1,4 +1,12 @@
 ---
+# =============================================================================
+# setup_logging.yml - Cau hinh kenh gui LOG qua TLS (Victim -> Controller)
+# Play 1 (Controller/localhost): role setup_logging cau hinh rsyslog nhan log
+#   tren cong 6514/TLS. Can chay setup_pki.yml truoc de co chung chi.
+# Play 2 (Victim): kiem tra dieu kien roi chinh AppArmor cho rsyslog duoc
+#   doc chung chi TLS.
+#   ansible-playbook playbooks/setup_logging.yml -e cis_logging_setup_approved=true
+# =============================================================================
 - name: Prepare TLS logging receiver on Controller
   hosts: localhost
   connection: local
@@ -16,6 +24,7 @@
   any_errors_fatal: true
 
   tasks:
+    # Chi chay khi co phe duyet, dung Ubuntu 24.04 va dung may (IP private khop)
     - name: Validate logging preparation
       ansible.builtin.assert:
         that:
@@ -24,6 +33,7 @@
           - ansible_distribution_version == '24.04'
           - private_ip in ansible_facts.all_ipv4_addresses
 
+    # Chi lay file tasks/apparmor.yml trong role setup_logging
     - name: Prepare victim AppArmor permissions
       ansible.builtin.include_role:
         name: setup_logging

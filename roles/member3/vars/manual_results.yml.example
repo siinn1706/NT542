@@ -1,4 +1,7 @@
 ---
+# File MAU danh sach rule MANUAL cua member3. Copy thanh manual_results.yml.
+# Gia tri o day chi la khoi tao; ket luan that duoc scripts/manual.py doc tu
+# bo minh chung da danh gia (xem common/tasks/manual.yml).
 # "PENDING" "PASS" "FAIL" "ERROR"
 member3_manual_results:
   "7.1.13": "PENDING"

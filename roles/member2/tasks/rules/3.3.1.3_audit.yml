@@ -1,8 +1,18 @@
 ---
+# =============================================================================
+# CIS 3.3.1.3 - audit.yml
+# net.ipv4.conf.default.forwarding = 0 (gia tri mac dinh cho interface MOI
+# tao sau nay cung tat forwarding).
+# -----------------------------------------------------------------------------
+# AUDIT: goi _check.yml roi ghi ket qua vao bao cao (khong sua he thong)
+# =============================================================================
+# Buoc 1: chay phan kiem tra (file _check.yml) de lay trang thai thuc te
 - name: "3.3.1.3 | Execute CIS check"
   ansible.builtin.import_tasks:
     file: 3.3.1.3_check.yml
 
+# Buoc 2: gui ket qua sang common/report.yml de ghi vao bao cao
+# (id, ten rule, status, gia tri thuc te / mong doi / mac dinh)
 - name: "3.3.1.3 | Submit CIS result"
   ansible.builtin.include_role:
     name: common

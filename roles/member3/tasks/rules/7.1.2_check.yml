@@ -1,4 +1,14 @@
 ---
+# =============================================================================
+# CIS 7.1.2 - check.yml
+# File backup /etc/passwd-: chu root:root, quyen 0644 hoac chat hon (hoac khong ton tai).
+# -----------------------------------------------------------------------------
+# CHECK: chay script audit tren Victim va ket luan PASS/FAIL/ERROR.
+# Duoc dung lai o ca audit va remediation (kiem tra truoc va sau khi sua)
+# =============================================================================
+# Copy va chay script audit tren Victim (chi doc).
+# Quy uoc ma thoat cua script: 0 = PASS, 1 = FAIL, khac = ERROR
+# failed_when: false -> rc=1 khong lam dung playbook
 - name: Run CIS 7.1.2 audit script
   ansible.builtin.script:
     cmd: "{{ role_path }}/files/audit/7.1.2.sh"
@@ -8,6 +18,8 @@
   failed_when: false
   check_mode: false
 
+# Dat thong tin rule va KET LUAN theo rc: 0 -> PASS, 1 -> FAIL, khac -> ERROR
+# cis_rule_actual = stdout cua script (hoac stderr neu rong) de dua vao bao cao
 - name: Evaluate CIS 7.1.2
   ansible.builtin.set_fact:
     cis_rule_id: "7.1.2"

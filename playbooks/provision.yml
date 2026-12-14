@@ -1,4 +1,15 @@
 ---
+# =============================================================================
+# provision.yml - TAO HA TANG AWS tu dau (chay tren may local/WSL)
+#   ansible-playbook playbooks/provision.yml
+# Gom 5 play chay noi tiep:
+#   1. Role provision: tao Security Group + 2 EC2 + sinh inventory/hosts.ini
+#   2. Cho SSH vao duoc ca 2 may
+#   3. setup_victim.yml: cai goi/dich vu co ban cho Victim
+#   4. setup_controller.yml: cai Ansible + deploy source code len Controller
+#   5. Kiem tra lai: ping Ansible va sudo len root duoc
+# any_errors_fatal: 1 may loi la dung toan bo (khong de ha tang nua voi).
+# =============================================================================
 - name: Provision CIS Benchmark AWS infrastructure
   hosts: localhost
   connection: local
@@ -14,6 +25,8 @@
   roles:
     - provision
 
+# Sau play 1, inventory da co nhom aws_ec2 -> doi SSH san sang
+# (EC2 vua tao can thoi gian boot), cho toi da 300 giay
 - name: Wait for EC2 SSH connections
   hosts: aws_ec2
   gather_facts: false
@@ -32,6 +45,7 @@
 - name: Setup CIS Benchmark Controller
   ansible.builtin.import_playbook: setup_controller.yml
 
+# Kiem tra cuoi: ket noi Ansible OK va become root OK tren ca 2 may
 - name: Verify CIS Benchmark infrastructure
   hosts: aws_ec2
   gather_facts: false
@@ -46,7 +60,7 @@
         cmd: whoami
       become: true
       register: provision_sudo_result
-      changed_when: false
+      changed_when: false   # lenh chi doc, khong thay doi he thong
 
     - name: Validate root access
       ansible.builtin.assert:

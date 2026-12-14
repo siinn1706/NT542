@@ -1,8 +1,18 @@
 ---
+# =============================================================================
+# CIS 6.1.2.9 - audit.yml
+# rsyslog gui log ve may log tap trung (Controller) bang TLS (gtls),
+# xac thuc chung chi x509/name va chi chap nhan dung peer.
+# Ly do: log di tren mang phai duoc ma hoa va chong gia mao may nhan.
+# -----------------------------------------------------------------------------
+# AUDIT: goi _check.yml roi ghi ket qua vao bao cao (khong sua he thong)
+# =============================================================================
+# Buoc 1: chay phan kiem tra (file _check.yml), ket qua dat vao cis_rule_*
 - name: Check CIS 6.1.2.9
   ansible.builtin.include_tasks:
     file: 6.1.2.9_check.yml
 
+# Buoc 2: gui ket qua (cis_rule_* da dat o _check.yml) sang common/report.yml
 - name: Report CIS 6.1.2.9
   ansible.builtin.include_role:
     name: common

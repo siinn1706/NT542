@@ -1,4 +1,16 @@
 ---
+# =============================================================================
+# CIS 5.1.24 - check.yml
+# sshd chi lang nghe (ListenAddress) tren IP duoc chi dinh (IP private),
+# khong nghe tren moi dia chi 0.0.0.0.
+# Ly do: giam be mat tan cong SSH tu cac mang khong can thiet.
+# RUI RO: sai IP la mat SSH -> remediation co rollback tu dong.
+# -----------------------------------------------------------------------------
+# CHECK: chay script audit tren Victim va ket luan PASS/FAIL/ERROR.
+# Duoc dung lai o ca audit va remediation (kiem tra truoc va sau khi sua)
+# =============================================================================
+# Doc bien SSH_CONNECTION cua phien SSH hien tai (Ansible dang dung)
+# de biet Victim dang duoc quan ly qua IP nao -> khong khoa nham IP nay
 - name: "5.1.24 | Read active SSH management connection"
   ansible.builtin.command:
     cmd: printenv SSH_CONNECTION
@@ -7,6 +19,8 @@
   changed_when: false
   failed_when: false
 
+# SSH_CONNECTION = '<ip client> <port client> <ip server> <port server>'
+# -> lay phan tu thu 3 = IP cua Victim ma phien SSH dang dung
 - name: "5.1.24 | Extract management server IP"
   ansible.builtin.set_fact:
     rule_5_1_24_mgmt_local_ip: >-
@@ -19,6 +33,7 @@
         else ''
       }}
 
+# Chay script audit 5.1.24, truyen IP mong doi + IP quan ly qua bien moi truong
 - name: "5.1.24 | Check sshd ListenAddress"
   ansible.builtin.script:
     cmd: "{{ role_path }}/files/audit/5.1.24.sh"
@@ -39,6 +54,7 @@
   changed_when: false
   failed_when: false
 
+# Loc stderr: bo dong 'Shared connection closed' va dong trang
 - name: "5.1.24 | Filter stderr messages"
   ansible.builtin.set_fact:
     rule_5_1_24_errors: >-
@@ -50,6 +66,7 @@
         | list
       }}
 
+# Gia tri thuc te = stdout cua script; neu rong thi lay dong loi dau tien
 - name: "5.1.24 | Extract actual value"
   ansible.builtin.set_fact:
     rule_5_1_24_stdout: "{{ rule_5_1_24_check.stdout | default('') | replace('\r', '') | trim }}"
@@ -64,6 +81,10 @@
         )
       }}
 
+# KET LUAN PASS / FAIL / ERROR dua tren ma thoat (rc) cua script + gia tri:
+#   rc=0 va gia tri dung yeu cau -> PASS
+#   rc=1 (script xac nhan khong dat) -> FAIL
+#   con lai (rc la, thieu du lieu, co loi stderr) -> ERROR
 - name: "5.1.24 | Evaluate CIS compliance"
   ansible.builtin.set_fact:
     rule_5_1_24_status: >-

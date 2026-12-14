@@ -1,10 +1,17 @@
 ---
+# =============================================================================
+# ROLE setup_firewall - defaults
+# =============================================================================
+# Phai phe duyet moi them rule UFW
 cis_firewall_setup_approved: false
 
+# IP Controller (lay tu member4_tls_target) va DNS server duoc phep
 cis_ufw_controller_ip: "{{ member4_tls_target | default('') }}"
 cis_ufw_dns_server: ""
 
+# Cong SSH vao va cong syslog TLS ra
 cis_ufw_ssh_port: 22
 cis_ufw_tls_port: 6514
 
+# Phe duyet rieng cho buoc BAT UFW (nguy co khoa SSH)
 cis_ufw_enable_approved: false

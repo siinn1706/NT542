@@ -1,10 +1,24 @@
 ---
+# =============================================================================
+# PLAYBOOK verify_application.yml - Kiem chung he thong VAN HOAT DONG sau hardening
+# Muc dich: chung minh viec ap CIS khong lam hong dich vu va kenh log:
+#   - SSH + sudo moi van vao duoc (khong tu khoa minh)
+#   - Docker, rsyslog chay; Nginx (va tuy chon WordPress + MariaDB) phuc vu dung,
+#     chi lang nghe loopback
+#   - log ung dung di qua journald, qua rsyslog TLS 2 chieu toi Controller
+#     (kiem chung bang UUID moi sinh cho tung lan chay)
+# Chay tren Controller: cis-verify initial|final hoac scripts/demo-verify.sh <mode>.
+# any_errors_fatal: 1 kiem tra loi la dung toan bo.
+# =============================================================================
 - name: Verify CIS Benchmark Application
   hosts: victim
   gather_facts: true
   become: true
   any_errors_fatal: true
 
+  # Bien mac dinh (cac script demo-verify.sh / cis-verify ghi de qua -e):
+  #   cis_verify_remote_log / tls_handshake / internet: bat/tat tung nhom kiem tra
+  #   dia chi, port, ten container, volume cua Nginx / MariaDB / WordPress
   vars:
     cis_verify_remote_log: true
     cis_verify_tls_handshake: true
@@ -33,10 +47,12 @@
     cis_verify_state_marker_key: cis_bootstrap_marker
 
   tasks:
+    # Chuan hoa co che do (demo_stack co the la 'auto' / true / false)
     - name: Normalize verification mode settings
       ansible.builtin.set_fact:
         cis_verify_demo_mode: "{{ cis_verify_demo_stack | string | lower }}"
 
+    # Kiem tra dung 1 Victim, URL/port/ten container hop le
     - name: Validate verification target and parameters
       ansible.builtin.assert:
         that:
@@ -50,6 +66,8 @@
           - (cis_verify_demo_mode | string | lower) in ['auto', 'true', 'false']
           - cis_verify_state_marker_key is match('^[a-zA-Z0-9_-]+$')
 
+    # Mo ket noi SSH MOI (khong dung lai ket noi cu) va thu sudo -> chung minh sau hardening
+    # (sshd, UFW...) van quan tri duoc may
     - name: Verify fresh SSH and sudo access
       ansible.builtin.command:
         argv:
@@ -77,11 +95,13 @@
       register: verify_ssh
       changed_when: false
 
+    # IP nguon SSH phai la Controller (dung kenh quan tri noi bo)
     - name: Verify SSH source address
       ansible.builtin.assert:
         that:
           - verify_ssh.stdout.split() | first | default('') == member4_tls_target
 
+    # Do RAM, dia, va gia tri net.ipv4.ip_forward hien tai
     - name: Collect victim resource and IP forwarding telemetry
       ansible.builtin.command:
         argv:
@@ -119,10 +139,12 @@
       register: verify_host_telemetry_raw
       changed_when: false
 
+    # Doc ket qua do
     - name: Parse victim host telemetry
       ansible.builtin.set_fact:
         verify_host_telemetry: "{{ verify_host_telemetry_raw.stdout | from_json }}"
 
+    # Che do demo: bat buoc ip_forward=0 (khop CIS 3.3.1.1, Docker khong duoc bat lai)
     - name: Enforce disabled IP forwarding when requested
       ansible.builtin.assert:
         that:
@@ -130,6 +152,7 @@
         fail_msg: "Expected net.ipv4.ip_forward=0, found {{ verify_host_telemetry.ip_forward }}"
       when: cis_verify_require_ip_forward_disabled | bool
 
+    # Docker va rsyslog phai dang chay
     - name: Verify Docker and rsyslog services on Victim
       ansible.builtin.command:
         argv:
@@ -141,6 +164,7 @@
         - rsyslog
       changed_when: false
 
+    # --- Nginx --- doc thong tin container
     - name: Inspect Nginx container
       ansible.builtin.command:
         argv:
@@ -150,10 +174,12 @@
       register: verify_docker
       changed_when: false
 
+    # Lay trang thai/cau hinh tu ket qua inspect
     - name: Extract container information
       ansible.builtin.set_fact:
         verify_container_info: "{{ verify_docker.stdout | from_json | first }}"
 
+    # Container phai dang chay, dung image, restart policy...
     - name: Validate container runtime
       ansible.builtin.assert:
         that:
@@ -163,6 +189,7 @@
           - verify_container_info.HostConfig.LogConfig.Type == 'journald'
           - (verify_container_info.HostConfig.LogConfig.Config.tag | default('')) == cis_verify_container
 
+    # Nginx chi lang nghe 127.0.0.1:8080 (kiem tra bang ss)
     - name: Verify Nginx listens on configured loopback endpoint
       ansible.builtin.command:
         argv:
@@ -196,6 +223,7 @@
           - "{{ cis_verify_nginx_url }}"
       changed_when: false
 
+    # Tuy chon: container van ra Internet duoc (UFW outbound khong chan nham)
     - name: Verify internet access from container
       ansible.builtin.command:
         argv:
@@ -212,6 +240,7 @@
       changed_when: false
       when: cis_verify_internet | bool
 
+    # Sinh chuoi UUID MOI cho lan kiem tra nay -> chung minh log la log moi, khong phai log cu
     - name: Generate unique verification marker
       ansible.builtin.command:
         argv:
@@ -221,6 +250,7 @@
       register: verify_marker
       changed_when: false
 
+    # Goi Nginx kem tham so ?cis_test=<UUID> -> dong access log se chua UUID
     - name: Verify Nginx HTTP response and expected content
       ansible.builtin.uri:
         url: "{{ cis_verify_nginx_url ~ ('&' if '?' in cis_verify_nginx_url else '?') ~ 'cis_test=' ~ verify_marker.stdout }}"
@@ -230,6 +260,7 @@
       register: verify_http
       changed_when: false
 
+    # Trang tra ve phai co noi dung mong doi ('Welcome to nginx')
     - name: Validate Nginx HTTP response body
       ansible.builtin.assert:
         that:
@@ -237,6 +268,8 @@
           - "(cis_verify_nginx_expected_text | length == 0) or (cis_verify_nginx_expected_text in verify_http.content)"
         fail_msg: "Nginx HTTP response body did not contain expected content."
 
+    # Log Nginx (docker log-driver journald, tag cis-nginx) phai chua UUID trong journald
+    # -> chuoi ghi log cuc bo hoat dong
     - name: Verify Nginx log in journald
       ansible.builtin.command:
         argv:
@@ -254,6 +287,8 @@
       retries: 10
       delay: 2
 
+    # Bat tay TLS 2 chieu toi may nhan log bang chung chi cua Victim, xac minh ten may chu;
+    # phai co 'Verification: OK'
     - name: Verify mutual TLS connection to receiver
       ansible.builtin.command:
         argv:
@@ -283,9 +318,11 @@
         'Verification: OK' not in (verify_tls.stderr ~ '\n' ~ verify_tls.stdout)
       when: cis_verify_tls_handshake | bool
 
+    # Kiem tra log TU XA (chay tren Controller qua delegate_to: localhost)
     - name: Verify Controller receiver identity and remote log delivery
       when: cis_verify_remote_log | bool
       block:
+        # May dang chay playbook phai so huu IP member4_tls_target (dung la may nhan log)
         - name: Verify Controller holds the configured TLS receiver IP
           ansible.builtin.command:
             argv:
@@ -312,6 +349,7 @@
           become: false
           changed_when: false
 
+        # rsyslog nhan log tren Controller phai dang chay
         - name: Verify rsyslog receiver service is active on Controller
           ansible.builtin.command:
             argv:
@@ -322,6 +360,8 @@
           become: true
           changed_when: false
 
+        # Tim UUID trong file log nhan duoc tren Controller (thu lai toi 15 lan x 2 giay)
+        # -> chung minh day du chuoi: Nginx -> journald -> rsyslog Victim -> TLS -> Controller
         - name: Verify fresh log received on Controller
           ansible.builtin.command:
             argv:
@@ -338,6 +378,7 @@
           retries: 15
           delay: 2
 
+    # --- Demo WordPress + MariaDB (tuy chon) --- phat hien container co ton tai
     - name: Detect optional WordPress and MariaDB demo containers
       ansible.builtin.command:
         argv:
@@ -353,11 +394,13 @@
       register: verify_demo_ps
       changed_when: false
 
+    # Ghi nhan co/khong
     - name: Record optional demo stack presence
       ansible.builtin.set_fact:
         verify_mariadb_exists: "{{ (verify_demo_ps.results[0].stdout | trim) != '' }}"
         verify_wp_exists: "{{ (verify_demo_ps.results[1].stdout | trim) != '' }}"
 
+    # auto: co container thi kiem tra; true: bat buoc phai co; false: bo qua
     - name: Determine whether to run WordPress and MariaDB verification
       ansible.builtin.set_fact:
         verify_demo_active: >-
@@ -366,9 +409,11 @@
             ((cis_verify_demo_mode | string | lower) == 'auto' and (verify_mariadb_exists or verify_wp_exists))
           }}
 
+    # Khoi kiem tra demo stack
     - name: Verify WordPress and MariaDB demo stack
       when: verify_demo_active | bool
       block:
+        # Ca 2 container phai ton tai
         - name: Ensure both MariaDB and WordPress containers exist
           ansible.builtin.assert:
             that:
@@ -378,6 +423,7 @@
               Demo stack verification requested/detected, but container(s) missing:
               mariadb={{ verify_mariadb_exists }}, wordpress={{ verify_wp_exists }}.
 
+        # docker inspect 2 container
         - name: Inspect MariaDB and WordPress containers
           ansible.builtin.command:
             argv:
@@ -390,11 +436,13 @@
           register: verify_demo_inspect
           changed_when: false
 
+        # Lay thong tin can kiem tra
         - name: Extract MariaDB and WordPress container metadata
           ansible.builtin.set_fact:
             verify_mdb_info: "{{ verify_demo_inspect.results[0].stdout | from_json | first }}"
             verify_wp_info: "{{ verify_demo_inspect.results[1].stdout | from_json | first }}"
 
+        # Dang chay, dung volume du lieu, mat khau qua file secret (khong nam trong bien moi truong)
         - name: Validate MariaDB and WordPress runtime, volumes, and secret hygiene
           ansible.builtin.assert:
             that:
@@ -414,6 +462,7 @@
               - (verify_wp_info.Mounts | selectattr('Type', 'equalto', 'volume') | selectattr('Name', 'equalto', cis_verify_wordpress_volume) | selectattr('Destination', 'equalto', '/var/www/html') | list | length) == 1
               - (verify_wp_info.Config.Env | default([]) | select('match', '^WORDPRESS_DB_PASSWORD=') | list | length) == 0
 
+        # Chi lang nghe 127.0.0.1 (13306, 8081)
         - name: Verify MariaDB and WordPress listen on loopback only
           ansible.builtin.command:
             argv:
@@ -451,6 +500,7 @@
               - "{{ cis_verify_wordpress_port | string }}"
           changed_when: false
 
+        # Doc marker trong bang cis_demo_state qua TCP loopback
         - name: Query MariaDB persisted marker over loopback TCP
           ansible.builtin.command:
             argv:
@@ -472,12 +522,14 @@
           register: verify_mdb_marker
           changed_when: false
 
+        # Marker phai dung gia tri -> du lieu con nguyen sau hardening
         - name: Validate MariaDB persisted marker value
           ansible.builtin.assert:
             that:
               - (verify_mdb_marker.stdout | trim | length) > 0
             fail_msg: "MariaDB cis_demo_state marker is empty or missing."
 
+        # UUID moi cho kiem tra log WordPress
         - name: Generate unique WordPress verification marker
           ansible.builtin.command:
             argv:
@@ -487,6 +539,7 @@
           register: verify_wp_marker
           changed_when: false
 
+        # Goi cis-health.php
         - name: Verify WordPress DB health endpoint
           ansible.builtin.uri:
             url: "{{ cis_verify_wordpress_health_url ~ ('&' if '?' in cis_verify_wordpress_health_url else '?') ~ 'cis_test=' ~ verify_wp_marker.stdout }}"
@@ -496,10 +549,12 @@
           register: verify_wp_health
           changed_when: false
 
+        # Doc JSON
         - name: Parse and validate WordPress DB health JSON
           ansible.builtin.set_fact:
             verify_wp_health_json: "{{ verify_wp_health.content | from_json }}"
 
+        # JSON phai bao ket noi DB that (db_connected=true)
         - name: Assert WordPress health endpoint reports real DB connectivity
           ansible.builtin.assert:
             that:
@@ -511,6 +566,7 @@
               - verify_wp_health_json.persisted_marker == (verify_mdb_marker.stdout | trim)
             fail_msg: "WordPress DB health check failed: {{ verify_wp_health_json }}"
 
+        # Trang chu WordPress tra 200
         - name: Verify WordPress HTTP endpoint
           ansible.builtin.uri:
             url: "{{ cis_verify_wordpress_url ~ ('&' if '?' in cis_verify_wordpress_url else '?') ~ 'cis_test=' ~ verify_wp_marker.stdout }}"
@@ -521,6 +577,7 @@
           register: verify_wp_http
           changed_when: false
 
+        # Noi dung khong co loi DB va co chu mong doi
         - name: Validate WordPress HTTP response content
           ansible.builtin.assert:
             that:
@@ -528,6 +585,7 @@
               - "(cis_verify_wordpress_expected_text | length == 0) or (cis_verify_wordpress_expected_text in verify_wp_http.content)"
             fail_msg: "WordPress HTTP endpoint returned unexpected content or DB connection error."
 
+        # Log WordPress chua UUID trong journald
         - name: Verify WordPress log marker in journald
           ansible.builtin.command:
             argv:
@@ -545,9 +603,11 @@
           retries: 10
           delay: 2
 
+        # Che do restart: khoi dong lai container, du lieu phai con
         - name: Verify WordPress and MariaDB persistence across container restarts
           when: cis_verify_demo_restart | bool
           block:
+            # docker restart (khong xoa volume)
             - name: Restart MariaDB and WordPress containers without touching volumes
               ansible.builtin.command:
                 argv:
@@ -558,6 +618,7 @@
                 - "{{ cis_verify_mariadb_container }}"
                 - "{{ cis_verify_wordpress_container }}"
 
+            # Cho MariaDB san sang lai
             - name: Wait for MariaDB loopback connectivity after restart
               ansible.builtin.command:
                 argv:
@@ -580,6 +641,7 @@
               delay: 3
               changed_when: false
 
+            # WordPress van ket noi duoc DB
             - name: Verify WordPress DB health after restart
               ansible.builtin.uri:
                 url: "{{ cis_verify_wordpress_health_url }}"
@@ -592,6 +654,7 @@
               delay: 3
               changed_when: false
 
+            # Marker van con sau restart
             - name: Validate persisted DB marker survives container restart
               ansible.builtin.assert:
                 that:
@@ -599,6 +662,7 @@
                   - (verify_wp_health_restart.content | from_json).db_connected | bool
                   - (verify_wp_health_restart.content | from_json).persisted_marker == (verify_mdb_marker.stdout | trim)
 
+            # Trang chu van tra 200
             - name: Verify WordPress HTTP endpoint after restart
               ansible.builtin.uri:
                 url: "{{ cis_verify_wordpress_url }}"
@@ -612,12 +676,14 @@
               delay: 3
               changed_when: false
 
+            # Noi dung van dung
             - name: Validate WordPress HTTP body after restart
               ansible.builtin.assert:
                 that:
                   - "'Error establishing a database connection' not in verify_wp_http_restart.content"
                   - "(cis_verify_wordpress_expected_text | length == 0) or (cis_verify_wordpress_expected_text in verify_wp_http_restart.content)"
 
+            # Do lai tai nguyen sau restart
             - name: Re-collect victim resource telemetry after restart
               ansible.builtin.command:
                 argv:
@@ -644,6 +710,7 @@
               register: verify_post_restart_telemetry_raw
               changed_when: false
 
+    # In tong ket ket qua kiem chung
     - name: Display application verification result
       ansible.builtin.debug:
         msg:

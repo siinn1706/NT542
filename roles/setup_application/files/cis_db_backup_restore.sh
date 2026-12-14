@@ -1,7 +1,20 @@
 #!/usr/bin/env bash
+# =============================================================================
+# cis_db_backup_restore.sh - Backup va khoi phuc CSDL MariaDB cua WordPress demo
+# 2 che do:
+#   backup-verify (mac dinh): mariadb-dump -> file .sql (0600) + checksum sha256 ->
+#       RESTORE THU vao 1 database tam (scratch) -> so so bang va so dong marker voi
+#       DB that -> giong nhau moi in RESTORE_VERIFY=PASS -> xoa DB tam.
+#       (Backup chua restore thu thi chua chac dung duoc.)
+#   restore: khoi phuc tu file backup; bat buoc --approve-restore, kiem tra sha256,
+#       va TU TAO snapshot moi truoc khi ghi de DB hien tai.
+# Mat khau root DB doc tu /run/secrets trong container (khong qua tham so dong lenh,
+# khong hien trong ps). Cai len Victim bang demo_stack.yml.
+# =============================================================================
 set -euo pipefail
 export LC_ALL=C
 
+# Gia tri mac dinh cac tham so
 MODE="backup-verify"
 CONTAINER="cis-mariadb"
 DATABASE="cis_demo_wp"
@@ -11,6 +24,7 @@ BACKUP_FILE=""
 APPROVE_RESTORE="false"
 SCRATCH_DB=""
 
+# usage: huong dan su dung
 usage() {
     cat <<'EOF'
 Usage: cis_db_backup_restore.sh [OPTIONS]
@@ -25,11 +39,13 @@ Usage: cis_db_backup_restore.sh [OPTIONS]
 EOF
 }
 
+# fail: in loi va thoat ma khac 0
 fail() {
     echo "[ERROR] $*" >&2
     exit 1
 }
 
+# Doc tham so dong lenh (--mode, --container, --database, --backup-dir, --backup-file, --approve-restore...)
 while [[ "$#" -gt 0 ]]; do
     case "$1" in
         --mode)
@@ -78,6 +94,8 @@ done
 
 [[ "$EUID" -eq 0 ]] || fail "Root privileges required"
 
+# Kiem tra dau vao: che do hop le, ten container/DB/bang chi gom ky tu an toan
+# (chong chen SQL/lenh), thu muc backup la duong dan tuyet doi
 case "$MODE" in
     backup-verify|restore) ;;
     *) fail "Invalid mode: $MODE" ;;
@@ -88,18 +106,22 @@ esac
 [[ "$MARKER_TABLE" =~ ^[a-zA-Z0-9_]+$ ]] || fail "Invalid marker table name"
 [[ -n "$BACKUP_DIR" && "$BACKUP_DIR" == /* ]] || fail "Backup directory must be an absolute path"
 
+# Can docker CLI, sha256sum va container DB dang chay
 command -v docker >/dev/null 2>&1 || fail "docker CLI not found"
 command -v sha256sum >/dev/null 2>&1 || fail "sha256sum not found"
 
 RUNNING_STATE="$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null || true)"
 [[ "$RUNNING_STATE" == "true" ]] || fail "Container $CONTAINER is not running"
 
+# Thu muc backup khong duoc la symlink; quyen 0700
 if [[ -L "$BACKUP_DIR" ]]; then
     fail "Backup directory must not be a symlink: $BACKUP_DIR"
 fi
 mkdir -p "$BACKUP_DIR"
 chmod 0700 "$BACKUP_DIR"
 
+# Cac ham chay lenh SQL trong container: mat khau dua qua bien MYSQL_PWD doc tu file
+# secret, SQL truyen nhu tham so vi tri ($1, $2) cua sh -c
 exec_mariadb_query() {
     local target_db="$1"
     local sql="$2"
@@ -129,17 +151,20 @@ exec_mariadb_import() {
     ' sh "$target_db" < "$sql_file"
 }
 
+# cleanup_scratch: xoa database tam dung de restore thu
 cleanup_scratch() {
     if [[ -n "$SCRATCH_DB" ]]; then
         exec_mariadb_admin "DROP DATABASE IF EXISTS \`${SCRATCH_DB}\`;" >/dev/null 2>&1 || true
     fi
 }
 
+# get_table_count: dem so bang trong 1 database
 get_table_count() {
     local db_name="$1"
     exec_mariadb_admin "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '${db_name}';"
 }
 
+# get_marker_rows: dem so dong trong bang marker cis_demo_state (0 neu chua co bang)
 get_marker_rows() {
     local db_name="$1"
     local exists
@@ -151,6 +176,9 @@ get_marker_rows() {
     fi
 }
 
+# run_backup_verify: backup + restore thu + doi chieu (mo ta o dau file).
+# --single-transaction: dump nhat quan khong khoa bang; kiem tra dong '-- Dump completed'
+# de chac file khong bi cat giua chung.
 run_backup_verify() {
     local ts out_file out_sha live_tables live_markers restored_tables restored_markers
     ts="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -209,6 +237,7 @@ run_backup_verify() {
     echo "RESTORE_VERIFY=PASS"
 }
 
+# run_restore: khoi phuc co kiem soat (phe duyet, sha256, snapshot truoc khi ghi de)
 run_restore() {
     local restored_tables
     [[ "$APPROVE_RESTORE" == "true" ]] || fail "Restore mode requires --approve-restore"
@@ -233,6 +262,7 @@ run_restore() {
     echo "RESTORE_STATUS=PASS"
 }
 
+# Diem vao: chon che do
 if [[ "$MODE" == "backup-verify" ]]; then
     run_backup_verify
 else

@@ -1,4 +1,10 @@
 ---
+# =============================================================================
+# ROLE setup_logging - tasks/apparmor.yml
+# AppArmor gioi han file ma rsyslogd duoc doc. Them quyen doc thu muc chung chi TLS
+# vao file local override (khong sua profile goc cua goi).
+# =============================================================================
+# Thu muc /etc/apparmor.d/local (noi dat tuy bien cuc bo)
 - name: Ensure AppArmor local configuration directory exists
   ansible.builtin.file:
     path: /etc/apparmor.d/local
@@ -7,6 +13,7 @@
     group: root
     mode: '0755'
 
+# Them khoi quy tac 'r' (chi doc) cho cac file chung chi/khoa
 - name: Permit rsyslog to read TLS certificates
   ansible.builtin.blockinfile:
     path: /etc/apparmor.d/local/usr.sbin.rsyslogd
@@ -23,11 +30,13 @@
       {{ cis_rsyslog_tls_dir }}/victim.crt r,
       {{ cis_rsyslog_tls_dir }}/victim.key r,
 
+# Kiem tra profile rsyslogd co ton tai
 - name: Check rsyslog AppArmor profile
   ansible.builtin.stat:
     path: /etc/apparmor.d/usr.sbin.rsyslogd
   register: rsyslog_apparmor_profile
 
+# Nap lai profile (apparmor_parser -r) de quy tac moi co hieu luc
 - name: Reload rsyslog AppArmor profile
   ansible.builtin.command:
     argv:

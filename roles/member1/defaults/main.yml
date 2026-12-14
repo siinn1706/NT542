@@ -1,4 +1,6 @@
 ---
+# Bien mac dinh cua member1: danh sach rule tu dong va rule manual phu trach
+# (dung de validate cis_rule trong tasks/audit.yml)
 member1_default_rules:
   - "1.1.1.1"
   - "1.1.1.2"

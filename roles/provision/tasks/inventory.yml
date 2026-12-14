@@ -1,9 +1,15 @@
 ---
+# =============================================================================
+# ROLE provision - tasks/inventory.yml
+# Sinh inventory/hosts.ini tu template hosts.ini.j2 bang IP thuc te cua EC2.
+# =============================================================================
+# Ghi file inventory (nhom controller, victim, bien ansible_host, private_ip...)
 - name: Generate EC2 inventory
   ansible.builtin.template:
     src: hosts.ini.j2
     dest: "{{ playbook_dir }}/../inventory/hosts.ini"
     mode: '0600'
 
+# Nap lai inventory ngay trong lan chay de cac play sau dung duoc may moi
 - name: Refresh Ansible inventory
   ansible.builtin.meta: refresh_inventory

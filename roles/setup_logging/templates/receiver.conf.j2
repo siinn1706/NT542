@@ -1,3 +1,11 @@
+{#
+  Cau hinh rsyslog cua MAY NHAN LOG (Controller):
+    global()  : CA + chung chi/khoa cua server cho driver TLS
+    module()  : nap imtcp voi driver gtls, Mode=1 (bat buoc TLS), AuthMode=x509/name,
+                chi chap nhan client co ten trong PermittedPeer (Victim)
+    ruleset() : log nhan duoc ghi vao file cis_logging_file
+    input()   : lang nghe TCP tren IP + cong 6514, gan vao ruleset tren
+#}
 global(
     DefaultNetstreamDriverCAFile="{{ cis_rsyslog_tls_dir }}/ca.crt"
     DefaultNetstreamDriverCertFile="{{ cis_rsyslog_tls_dir }}/server.crt"

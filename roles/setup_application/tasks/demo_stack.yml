@@ -1,4 +1,15 @@
 ---
+# =============================================================================
+# ROLE setup_application - tasks/demo_stack.yml (TUY CHON)
+# Dung them WordPress + MariaDB (Docker) tren Victim de demo ung dung that co CSDL
+# van chay sau khi hardening CIS. Nguyen tac:
+#   - chi lang nghe 127.0.0.1 (khong mo ra mang)
+#   - kiem tra tai nguyen truoc (preflight), thieu thi bo qua thay vi lam treo may
+#   - mat khau khong nam trong Git, khong in ra log (no_log)
+#   - du lieu nam tren Docker volume; truoc moi thay doi rui ro deu backup va
+#     restore thu de chung minh backup dung duoc; tao lai container can phe duyet rieng
+# =============================================================================
+# Kiem tra bien cau hinh hop le (dia chi chi loopback, port, ten, han muc RAM...)
 - name: Validate demo stack configuration
   ansible.builtin.assert:
     that:
@@ -25,6 +36,8 @@
       - cis_demo_backup_dir is match('^/')
     fail_msg: "Invalid WordPress/MariaDB demo stack configuration."
 
+# PREFLIGHT: do RAM tong/con trong, dung luong dia, port 13306/8081 da bi chiem chua
+# (may t3.small RAM it -> tranh lam treo may khi chay them MariaDB + WordPress)
 - name: Collect victim resource and port preflight telemetry
   ansible.builtin.command:
     argv:
@@ -105,10 +118,12 @@
   register: demo_preflight_raw
   changed_when: false
 
+# Chuyen ket qua do (JSON) thanh bien Ansible
 - name: Parse demo stack preflight telemetry
   ansible.builtin.set_fact:
     cis_demo_preflight: "{{ demo_preflight_raw.stdout | from_json }}"
 
+# Tinh nguong: neu container da chay roi thi dung nguong thap hon (*_running_mb)
 - name: Compute effective resource thresholds
   ansible.builtin.set_fact:
     cis_demo_effective_min_ram_available_mb: >-
@@ -124,6 +139,7 @@
         else cis_demo_min_disk_free_mb
       }}
 
+# So sanh voi nguong -> danh sach ly do khong dat (neu co)
 - name: Evaluate demo stack preflight gates
   ansible.builtin.set_fact:
     cis_demo_preflight_issues: >-
@@ -151,6 +167,7 @@
         )
       }}
 
+# In so lieu preflight
 - name: Display demo stack preflight telemetry
   ansible.builtin.debug:
     msg:
@@ -159,6 +176,7 @@
       - "Kernel net.ipv4.ip_forward: {{ cis_demo_preflight.ip_forward }}"
       - "Preflight issues: {{ cis_demo_preflight_issues if (cis_demo_preflight_issues | length > 0) else ['NONE'] }}"
 
+# Khong du tai nguyen -> BO QUA demo stack (khong lam hong may), chi canh bao
 - name: Report skipped WordPress and MariaDB deployment due to preflight
   ansible.builtin.debug:
     msg:
@@ -168,6 +186,7 @@
     - cis_demo_preflight_issues | length > 0
     - not (cis_demo_strict_preflight | bool)
 
+# Neu bat che do nghiem ngat (cis_demo_strict_preflight) thi dung han bang loi
 - name: Fail on strict demo stack preflight failure
   ansible.builtin.fail:
     msg: "Demo stack preflight failed (Nginx demo remains intact): {{ cis_demo_preflight_issues | join('; ') }}"
@@ -175,9 +194,11 @@
     - cis_demo_preflight_issues | length > 0
     - cis_demo_strict_preflight | bool
 
+# Khoi trien khai chinh, chi chay khi preflight dat
 - name: Deploy WordPress and MariaDB demo stack
   when: cis_demo_preflight_issues | length == 0
   block:
+    # Tao thu muc cau hinh, bi mat (0700) va backup
     - name: Create demo configuration, secret, and backup directories
       ansible.builtin.file:
         path: "{{ item.path }}"
@@ -194,6 +215,7 @@
         - { path: "{{ cis_demo_config_dir }}/wordpress-secrets", group: "{{ cis_demo_wordpress_www_gid }}", mode: "0750" }
         - { path: "{{ cis_demo_backup_dir }}", mode: "0700" }
 
+    # Cai script cis_db_backup_restore.sh (backup + thu restore de chung minh backup dung duoc)
     - name: Install MariaDB backup and restore verification script
       ansible.builtin.copy:
         src: cis_db_backup_restore.sh
@@ -203,6 +225,7 @@
         mode: "0750"
         backup: true
 
+    # Cau hinh MariaDB: bind 127.0.0.1, skip-name-resolve, gioi han bo nho/ket noi
     - name: Generate MariaDB loopback configuration
       ansible.builtin.template:
         src: mariadb-cis-demo.cnf.j2
@@ -213,6 +236,7 @@
         backup: true
       register: mariadb_config_result
 
+    # Apache trong container WordPress chi Listen 127.0.0.1:8081
     - name: Generate WordPress Apache ports configuration
       ansible.builtin.template:
         src: wordpress-ports.conf.j2
@@ -223,6 +247,7 @@
         backup: true
       register: wp_ports_config_result
 
+    # VirtualHost cho WordPress
     - name: Generate WordPress Apache VirtualHost configuration
       ansible.builtin.template:
         src: wordpress-site.conf.j2
@@ -233,6 +258,7 @@
         backup: true
       register: wp_site_config_result
 
+    # Trang cis-health.php: kiem tra WordPress ket noi DB, tra ve JSON
     - name: Generate WordPress DB health endpoint
       ansible.builtin.template:
         src: cis-health.php.j2
@@ -243,6 +269,8 @@
         backup: true
       register: wp_health_config_result
 
+    # Tao/kiem tra file mat khau DB (sinh ngau nhien hoac lay tu bien), no_log de
+    # KHONG in mat khau ra log Ansible
     - name: Provision or validate demo secret files without logging values
       ansible.builtin.command:
         argv:
@@ -356,6 +384,7 @@
       failed_when: false
       changed_when: "'CHANGED' in (demo_secret_sync.stdout | default(''))"
 
+    # Loi thi bao thong diep an toan (khong lo gia tri bi mat)
     - name: Fail with safe message if demo secret provisioning failed
       ansible.builtin.fail:
         msg: >-
@@ -372,6 +401,7 @@
           }}
       when: demo_secret_sync.rc != 0
 
+    # Kiem tra volume du lieu (giu du lieu khi tao lai container)
     - name: Ensure persistent Docker volumes exist for MariaDB and WordPress
       ansible.builtin.command:
         argv:
@@ -386,6 +416,7 @@
       failed_when: false
       changed_when: false
 
+    # Tao volume con thieu
     - name: Create missing persistent Docker volumes
       ansible.builtin.command:
         argv:
@@ -396,6 +427,7 @@
       loop: "{{ demo_volume_inspect.results }}"
       when: item.rc != 0
 
+    # --- MariaDB --- kiem tra container da ton tai
     - name: Check existing MariaDB container
       ansible.builtin.command:
         argv:
@@ -408,11 +440,13 @@
       register: mariadb_container
       changed_when: false
 
+    # Luu ket qua ton tai/khong
     - name: Set MariaDB existence fact
       ansible.builtin.set_fact:
         mariadb_exists: "{{ (mariadb_container.stdout | trim) != '' }}"
         mariadb_backup_verified_this_run: false
 
+    # docker inspect container hien co
     - name: Inspect existing MariaDB container
       ansible.builtin.command:
         argv:
@@ -423,12 +457,14 @@
       changed_when: false
       when: mariadb_exists
 
+    # Trich cac thuoc tinh can so sanh (image, mang, mount, gioi han bo nho...)
     - name: Evaluate existing MariaDB container configuration
       ansible.builtin.set_fact:
         mariadb_info: "{{ mariadb_inspect.stdout | from_json | first }}"
         mariadb_env_list: "{{ (mariadb_inspect.stdout | from_json | first).Config.Env | default([]) }}"
       when: mariadb_exists
 
+    # So voi cau hinh hardening mong muon -> co can tao lai khong
     - name: Check whether existing MariaDB container matches expected hardening
       ansible.builtin.set_fact:
         mariadb_config_matches: >-
@@ -449,11 +485,13 @@
           }}
       when: mariadb_exists
 
+    # Quyet dinh: can tao lai? can backup truoc khi doi?
     - name: Determine MariaDB recreate and pre-change backup requirements
       ansible.builtin.set_fact:
         mariadb_needs_recreate: "{{ mariadb_exists and not (mariadb_config_matches | default(false) | bool) }}"
         mariadb_needs_change: "{{ mariadb_exists and (not (mariadb_config_matches | default(false) | bool) or mariadb_config_result.changed) }}"
 
+    # Tao lai container DB la thao tac rui ro -> bat buoc cis_demo_allow_db_recreate=true
     - name: Require explicit approval before recreating existing MariaDB container
       ansible.builtin.assert:
         that:
@@ -463,6 +501,7 @@
           Refusing to recreate without -e cis_demo_allow_db_recreate=true (volumes are never deleted, and a verified backup runs first).
       when: mariadb_needs_recreate | bool
 
+    # DB dang dung -> tam bat de backup duoc
     - name: Start stopped MariaDB temporarily so pre-change backup can be verified
       ansible.builtin.command:
         argv:
@@ -475,6 +514,7 @@
         - (mariadb_needs_change | bool) or (cis_demo_always_backup | bool)
         - cis_demo_db_backup_required | bool
 
+    # Cho MariaDB san sang nhan ket noi
     - name: Wait for existing MariaDB before pre-change backup
       ansible.builtin.command:
         argv:
@@ -498,6 +538,7 @@
         - (mariadb_needs_change | bool) or (cis_demo_always_backup | bool)
         - cis_demo_db_backup_required | bool
 
+    # Backup DB + restore thu vao DB nhap de chung minh backup hop le
     - name: Create and restore-verify MariaDB backup before modifying existing database
       ansible.builtin.command:
         argv:
@@ -516,6 +557,7 @@
         - (mariadb_needs_change | bool) or (cis_demo_always_backup | bool)
         - cis_demo_db_backup_required | bool
 
+    # Kiem tra ket qua backup/restore thu
     - name: Validate pre-change MariaDB backup and scratch restore verification
       ansible.builtin.assert:
         that:
@@ -526,6 +568,7 @@
         - (mariadb_needs_change | bool) or (cis_demo_always_backup | bool)
         - cis_demo_db_backup_required | bool
 
+    # Ghi nhan da backup thanh cong
     - name: Record pre-change backup verification
       ansible.builtin.set_fact:
         mariadb_backup_verified_this_run: true
@@ -534,6 +577,7 @@
         - (mariadb_needs_change | bool) or (cis_demo_always_backup | bool)
         - cis_demo_db_backup_required | bool
 
+    # Dung container cu (da duoc phep tao lai)
     - name: Stop MariaDB container before approved recreate
       ansible.builtin.command:
         argv:
@@ -544,6 +588,7 @@
         - mariadb_needs_recreate | bool
         - mariadb_info.State.Running
 
+    # Xoa container nhung GIU volume du lieu
     - name: Remove MariaDB container before recreate while preserving volume
       ansible.builtin.command:
         argv:
@@ -552,6 +597,8 @@
           - "{{ cis_demo_mariadb_name }}"
       when: mariadb_needs_recreate | bool
 
+    # Tao container MariaDB: mang host, chi 127.0.0.1:13306, volume du lieu,
+    # mat khau doc tu file bi mat, gioi han RAM
     - name: Create MariaDB container on host loopback with persistent volume
       ansible.builtin.command:
         argv:
@@ -589,6 +636,7 @@
           - "{{ cis_demo_mariadb_image }}"
       when: (not mariadb_exists) or (mariadb_needs_recreate | bool)
 
+    # Container dung san -> bat lai
     - name: Start existing MariaDB container if stopped
       ansible.builtin.command:
         argv:
@@ -600,6 +648,7 @@
         - not (mariadb_needs_recreate | bool)
         - not mariadb_info.State.Running
 
+    # Cau hinh doi -> restart
     - name: Restart existing MariaDB container after configuration change
       ansible.builtin.command:
         argv:
@@ -612,6 +661,7 @@
         - mariadb_info.State.Running
         - mariadb_config_result.changed
 
+    # Cho cong 13306 tren loopback mo
     - name: Wait for MariaDB TCP loopback connectivity
       ansible.builtin.command:
         argv:
@@ -634,6 +684,7 @@
       delay: 3
       changed_when: false
 
+    # Kiem tra bang ss: MariaDB CHI lang nghe 127.0.0.1 (khong lo ra mang)
     - name: Verify MariaDB listens on loopback only
       ansible.builtin.command:
         argv:
@@ -664,6 +715,7 @@
           - "{{ cis_demo_mariadb_port | string }}"
       changed_when: false
 
+    # Kiem tra marker trong DB (chung minh du lieu ton tai qua cac lan chay/khoi dong lai)
     - name: Check demo state persistence marker in MariaDB
       ansible.builtin.command:
         argv:
@@ -686,9 +738,11 @@
       failed_when: false
       changed_when: false
 
+    # Khoi tao marker an toan (chi khi chua co)
     - name: Initialize demo state persistence marker safely
       when: not (mariadb_marker_check.rc == 0 and (mariadb_marker_check.stdout | trim) == cis_demo_state_marker_value)
       block:
+        # Dem so bang hien co
         - name: Check existing table count before initializing state marker
           ansible.builtin.command:
             argv:
@@ -705,6 +759,7 @@
           register: mariadb_existing_table_count
           changed_when: false
 
+        # DB da co du lieu -> backup truoc khi tao bang moi
         - name: Verify backup before modifying non-empty database schema
           ansible.builtin.command:
             argv:
@@ -723,6 +778,7 @@
             - not (mariadb_backup_verified_this_run | default(false) | bool)
             - cis_demo_db_backup_required | bool
 
+        # Kiem tra backup
         - name: Validate schema pre-change backup result
           ansible.builtin.assert:
             that:
@@ -732,6 +788,7 @@
             - not (mariadb_backup_verified_this_run | default(false) | bool)
             - cis_demo_db_backup_required | bool
 
+        # Ghi nhan backup
         - name: Record schema pre-change backup verification
           ansible.builtin.set_fact:
             mariadb_backup_verified_this_run: true
@@ -740,6 +797,7 @@
             - not (mariadb_backup_verified_this_run | default(false) | bool)
             - cis_demo_db_backup_required | bool
 
+        # Tao bang cis_demo_state va ghi marker
         - name: Create cis_demo_state table and persist verification marker
           ansible.builtin.command:
             argv:
@@ -767,6 +825,7 @@
               ON DUPLICATE KEY UPDATE marker_value = VALUES(marker_value);
           no_log: true
 
+        # Tao backup moc (baseline) + restore thu
         - name: Create and restore-verify baseline MariaDB backup
           ansible.builtin.command:
             argv:
@@ -784,6 +843,7 @@
             - cis_demo_db_backup_required | bool
             - not (mariadb_backup_verified_this_run | default(false) | bool)
 
+        # Kiem tra backup moc
         - name: Validate baseline MariaDB backup result
           ansible.builtin.assert:
             that:
@@ -792,6 +852,7 @@
             - cis_demo_db_backup_required | bool
             - not (mariadb_backup_verified_this_run | default(false) | bool)
 
+        # Ghi nhan backup moc
         - name: Record baseline backup verification
           ansible.builtin.set_fact:
             mariadb_backup_verified_this_run: true
@@ -799,6 +860,7 @@
             - cis_demo_db_backup_required | bool
             - not (mariadb_backup_verified_this_run | default(false) | bool)
 
+    # --- WordPress --- kiem tra container da ton tai
     - name: Check existing WordPress container
       ansible.builtin.command:
         argv:
@@ -811,10 +873,12 @@
       register: wp_container
       changed_when: false
 
+    # Luu ket qua ton tai/khong
     - name: Set WordPress existence fact
       ansible.builtin.set_fact:
         wp_exists: "{{ (wp_container.stdout | trim) != '' }}"
 
+    # docker inspect container hien co
     - name: Inspect existing WordPress container
       ansible.builtin.command:
         argv:
@@ -825,12 +889,14 @@
       changed_when: false
       when: wp_exists
 
+    # Trich cac thuoc tinh can so sanh
     - name: Evaluate existing WordPress container configuration
       ansible.builtin.set_fact:
         wp_info: "{{ wp_inspect.stdout | from_json | first }}"
         wp_env_list: "{{ (wp_inspect.stdout | from_json | first).Config.Env | default([]) }}"
       when: wp_exists
 
+    # So voi cau hinh mong muon
     - name: Check whether existing WordPress container matches expected hardening
       ansible.builtin.set_fact:
         wp_config_matches: >-
@@ -849,10 +915,12 @@
           }}
       when: wp_exists
 
+    # Quyet dinh co can tao lai
     - name: Determine WordPress recreate requirement
       ansible.builtin.set_fact:
         wp_needs_recreate: "{{ wp_exists and not (wp_config_matches | default(false) | bool) }}"
 
+    # Bat buoc cis_demo_allow_wordpress_recreate=true moi tao lai
     - name: Require explicit approval before recreating existing WordPress container
       ansible.builtin.assert:
         that:
@@ -862,6 +930,7 @@
           Refusing to recreate without -e cis_demo_allow_wordpress_recreate=true (volumes are never deleted).
       when: wp_needs_recreate | bool
 
+    # Dung container cu
     - name: Stop WordPress container before approved recreate
       ansible.builtin.command:
         argv:
@@ -872,6 +941,7 @@
         - wp_needs_recreate | bool
         - wp_info.State.Running
 
+    # Xoa container, giu volume
     - name: Remove WordPress container before recreate while preserving volume
       ansible.builtin.command:
         argv:
@@ -880,6 +950,7 @@
           - "{{ cis_demo_wordpress_name }}"
       when: wp_needs_recreate | bool
 
+    # Tao container WordPress: mang host, Apache chi 127.0.0.1:8081, ket noi DB qua loopback
     - name: Create WordPress container on host loopback with persistent volume
       ansible.builtin.command:
         argv:
@@ -921,6 +992,7 @@
           - "{{ cis_demo_wordpress_image }}"
       when: (not wp_exists) or (wp_needs_recreate | bool)
 
+    # Container dung -> bat lai
     - name: Start existing WordPress container if stopped
       ansible.builtin.command:
         argv:
@@ -932,6 +1004,7 @@
         - not (wp_needs_recreate | bool)
         - not wp_info.State.Running
 
+    # Cau hinh doi -> restart
     - name: Restart existing WordPress container after configuration change
       ansible.builtin.command:
         argv:
@@ -944,6 +1017,7 @@
         - wp_info.State.Running
         - wp_ports_config_result.changed or wp_site_config_result.changed or wp_health_config_result.changed
 
+    # Goi cis-health.php de kiem tra WordPress <-> DB
     - name: Verify WordPress DB health endpoint over loopback
       ansible.builtin.uri:
         url: "http://{{ cis_demo_wordpress_address }}:{{ cis_demo_wordpress_port }}/cis-health.php"
@@ -956,10 +1030,12 @@
       delay: 3
       changed_when: false
 
+    # Doc JSON tra ve
     - name: Parse WordPress health endpoint JSON
       ansible.builtin.set_fact:
         wp_health_json: "{{ wp_health_result.content | from_json }}"
 
+    # JSON phai bao ket noi DB OK
     - name: Validate WordPress DB health payload
       ansible.builtin.assert:
         that:
@@ -971,6 +1047,7 @@
           - wp_health_json.persisted_marker == cis_demo_state_marker_value
         fail_msg: "WordPress DB health verification failed: {{ wp_health_json }}"
 
+    # Kiem tra WordPress CHI lang nghe 127.0.0.1
     - name: Verify WordPress listens on loopback only
       ansible.builtin.command:
         argv:
@@ -1001,6 +1078,7 @@
           - "{{ cis_demo_wordpress_port | string }}"
       changed_when: false
 
+    # Chi cai dat WordPress lan dau (site moi) sau khi da co backup hop le
     - name: Initialize only a fresh WordPress site after a verified backup
       ansible.builtin.script:
         cmd: >-
@@ -1013,6 +1091,7 @@
       changed_when: "'Site initialized' in wp_setup.stdout"
       no_log: true
 
+    # Goi trang chu WordPress, phai tra 200
     - name: Verify WordPress HTTP endpoint
       ansible.builtin.uri:
         url: "http://{{ cis_demo_wordpress_address }}:{{ cis_demo_wordpress_port }}/"
@@ -1026,6 +1105,7 @@
       delay: 3
       changed_when: false
 
+    # Noi dung trang khong co loi ket noi DB
     - name: Validate WordPress HTTP body contains no database error
       ansible.builtin.assert:
         that:
@@ -1034,6 +1114,7 @@
           - "(cis_demo_wordpress_expected_text | length == 0) or (cis_demo_wordpress_expected_text in wp_http_result.content)"
         fail_msg: "WordPress HTTP response returned unexpected content or DB error."
 
+    # Do lai tai nguyen sau trien khai + digest image (truy vet phien ban)
     - name: Collect post-deployment resource telemetry and image digests
       ansible.builtin.command:
         argv:
@@ -1099,10 +1180,12 @@
       register: demo_post_telemetry_raw
       changed_when: false
 
+    # Doc ket qua do
     - name: Parse post-deployment telemetry
       ansible.builtin.set_fact:
         cis_demo_post_telemetry: "{{ demo_post_telemetry_raw.stdout | from_json }}"
 
+    # In tong ket trien khai
     - name: Display demo stack deployment summary
       ansible.builtin.debug:
         msg:

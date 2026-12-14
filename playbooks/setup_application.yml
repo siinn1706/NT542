@@ -1,4 +1,10 @@
 ---
+# =============================================================================
+# setup_application.yml - Trien khai UNG DUNG DEMO tren Victim
+# Muc dich: chung minh sau khi harden CIS, ung dung van chay binh thuong.
+# Mac dinh chi cai Nginx (nghe 127.0.0.1:8080). Tuy chon them WordPress +
+# MariaDB (bat cis_demo_stack_enabled, mat khau de trong file ngoai Git).
+# =============================================================================
 # Deploy CIS Benchmark demo application(s) on Victim:
 # - Default (Nginx only):
 #   ansible-playbook -i inventory/hosts.ini playbooks/setup_application.yml \

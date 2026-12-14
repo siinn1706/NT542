@@ -1,4 +1,11 @@
 ---
+# =============================================================================
+# ROLE setup_logging - tasks/main.yml
+# Cau hinh Controller thanh MAY NHAN LOG tap trung: rsyslog lang nghe TLS port 6514,
+# chi chap nhan client co chung chi do CA ky va dung ten (x509/name),
+# ghi log nhan duoc vao /var/log/cis-remote/. Co rollback neu cau hinh loi.
+# =============================================================================
+# Kiem tra phe duyet va IP lang nghe
 - name: Validate logging receiver deployment
   ansible.builtin.assert:
     that:
@@ -8,6 +15,7 @@
       - cis_logging_client_name is match('^[a-zA-Z0-9][a-zA-Z0-9-]*$')
     fail_msg: "Logging setup is not approved or target is invalid."
 
+# Cai rsyslog + rsyslog-gnutls (module TLS)
 - name: Install receiver packages
   ansible.builtin.apt:
     name:
@@ -18,6 +26,7 @@
     update_cache: true
     cache_valid_time: 3600
 
+# Thu muc chung chi cho rsyslog (root:syslog 0750)
 - name: Create receiver TLS directory
   ansible.builtin.file:
     path: "{{ cis_rsyslog_tls_dir }}"
@@ -26,6 +35,7 @@
     group: syslog
     mode: '0750'
 
+# Copy ca.crt, server.crt, server.key tu PKI sang thu muc rsyslog (khoa 0640 root:syslog)
 - name: Install receiver TLS certificates
   ansible.builtin.copy:
     src: "{{ cis_pki_dir }}/{{ item.name }}"
@@ -40,9 +50,11 @@
     - { name: server.key, mode: '0640' }
   register: receiver_certificates
 
+# Cho phep rsyslog doc chung chi duoi AppArmor (apparmor.yml)
 - name: Prepare receiver AppArmor permissions
   ansible.builtin.import_tasks: apparmor.yml
 
+# Thu muc luu log nhan tu Victim (syslog:adm 0750)
 - name: Create remote logging directory
   ansible.builtin.file:
     path: "{{ cis_logging_dir }}"
@@ -51,8 +63,10 @@
     group: adm
     mode: '0750'
 
+# Khoi cau hinh co rescue: loi thi khoi phuc cau hinh cu
 - name: Configure TLS receiver
   block:
+    # Ghi /etc/rsyslog.d/...receiver.conf tu template (backup ban cu)
     - name: Generate receiver configuration
       ansible.builtin.template:
         src: receiver.conf.j2
@@ -63,17 +77,20 @@
         backup: true
       register: receiver_config
 
+    # rsyslogd -N1: kiem tra cu phap truoc khi khoi dong lai
     - name: Validate rsyslog configuration
       ansible.builtin.command:
         cmd: rsyslogd -N1
       changed_when: false
 
+    # Enable + restart rsyslog de ap dung
     - name: Enable rsyslog receiver
       ansible.builtin.systemd_service:
         name: rsyslog
         enabled: true
         state: restarted
 
+    # Doi cong 6514 mo tren IP nhan
     - name: Verify TLS listening port
       ansible.builtin.wait_for:
         host: "{{ cis_logging_receiver_ip }}"
@@ -81,6 +98,7 @@
         timeout: 15
 
   rescue:
+    # Rescue: chep lai ban backup neu co
     - name: Restore previous receiver configuration
       ansible.builtin.copy:
         src: "{{ receiver_config.backup_file }}"
@@ -91,6 +109,7 @@
         mode: '0644'
       when: receiver_config.backup_file is defined
 
+    # Rescue: neu truoc do khong co file thi xoa file moi loi
     - name: Remove newly created invalid configuration
       ansible.builtin.file:
         path: /etc/rsyslog.d/60-cis-tls-receiver.conf
@@ -99,11 +118,13 @@
         - receiver_config.changed | default(false)
         - receiver_config.backup_file is not defined
 
+    # Rescue: khoi dong lai rsyslog voi cau hinh cu
     - name: Restart rsyslog after rollback
       ansible.builtin.systemd_service:
         name: rsyslog
         state: restarted
 
+    # Bao loi va dung play
     - name: Report receiver setup failure
       ansible.builtin.fail:
         msg: "TLS receiver setup failed. Inspect rsyslog configuration."

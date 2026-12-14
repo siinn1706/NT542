@@ -1,4 +1,10 @@
 ---
+# =============================================================================
+# ROLE setup_application - tasks/nginx.yml
+# Chay container Nginx phuc vu trang tinh tren 127.0.0.1:8080, dung de kiem chung
+# ung dung con hoat dong sau khi audit/remediation (verify_application.yml).
+# =============================================================================
+# Thu muc cau hinh tren host, mount vao container (chi doc)
 - name: Create Nginx configuration directory
   ansible.builtin.file:
     path: "{{ cis_nginx_config_dir }}"
@@ -7,6 +13,7 @@
     group: root
     mode: '0755'
 
+# Sinh file cau hinh tu template nginx.conf.j2
 - name: Generate Nginx configuration
   ansible.builtin.template:
     src: nginx.conf.j2
@@ -16,6 +23,7 @@
     mode: '0644'
   register: nginx_config_result
 
+# Kiem tra container da ton tai chua
 - name: Check existing Nginx container
   ansible.builtin.command:
     argv:
@@ -28,6 +36,8 @@
   register: nginx_container
   changed_when: false
 
+# Tao container: dung mang host (nginx tu lang nghe 127.0.0.1 theo cau hinh), log ra journald
+# (de rsyslog chuyen tiep ve Controller), mount cau hinh read-only, restart unless-stopped
 - name: Create Nginx container
   ansible.builtin.command:
     argv:
@@ -49,6 +59,7 @@
       - "{{ cis_nginx_image }}"
   when: nginx_container.stdout | trim == ''
 
+# Doc thong tin container de kiem tra
 - name: Inspect Nginx container
   ansible.builtin.command:
     argv:
@@ -58,10 +69,12 @@
   register: nginx_inspect
   changed_when: false
 
+# Lay trang thai, port, mount tu ket qua inspect
 - name: Extract Nginx container information
   ansible.builtin.set_fact:
     nginx_info: "{{ nginx_inspect.stdout | from_json | first }}"
 
+# Container phai dung image, dung port va mount nhu khai bao
 - name: Validate Nginx container configuration
   ansible.builtin.assert:
     that:
@@ -73,6 +86,7 @@
       - (nginx_info.Mounts | selectattr('Source', 'equalto', cis_nginx_config_dir + '/default.conf') | selectattr('Destination', 'equalto', '/etc/nginx/conf.d/default.conf') | selectattr('RW', 'equalto', false) | list | length) == 1
     fail_msg: "Existing Nginx container configuration does not match."
 
+# Container dang dung thi khoi dong lai
 - name: Start Nginx container if stopped
   ansible.builtin.command:
     argv:
@@ -81,6 +95,7 @@
       - "{{ cis_nginx_name }}"
   when: not nginx_info.State.Running
 
+# Cau hinh doi thi restart de ap dung
 - name: Restart existing Nginx after configuration change
   ansible.builtin.command:
     argv:
@@ -92,6 +107,7 @@
     - nginx_config_result.changed
     - nginx_info.State.Running
 
+# Goi HTTP toi 127.0.0.1:8080, phai tra ma 200
 - name: Verify Nginx HTTP response
   ansible.builtin.uri:
     url: "http://{{ cis_nginx_address }}:{{ cis_nginx_port }}/"

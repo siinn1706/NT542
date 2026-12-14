@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# =============================================================================
+# network_info.sh - Lay IP va xuat thanh bien moi truong (phai 'source', khong chay truc tiep)
+#   MY_PUBLIC_IP         : IP public cua may ca nhan (hoi api.ipify.org)
+#   VICTIM_PUBLIC_IP     : IP public cua EC2 cis-victim
+#   CONTROLLER_PUBLIC_IP : IP public cua EC2 cis-controller
+# Dung boto3 tim EC2 dang chay theo tag Project/Name; trung ten hoac thieu may -> loi.
+# Cac playbook provision/update_security_group doc cac bien nay.
+# =============================================================================
 # Require sourcing
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     echo "Usage: source scripts/network_info.sh"

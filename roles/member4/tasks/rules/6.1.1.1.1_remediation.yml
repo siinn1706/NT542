@@ -1,6 +1,20 @@
 ---
+# =============================================================================
+# CIS 6.1.1.1.1 - remediation.yml
+# Dich vu systemd-journald phai dang chay (active).
+# Ly do: journald thu thap log he thong; tat di la mat dau vet.
+# -----------------------------------------------------------------------------
+# REMEDIATION: kiem tra -> neu FAIL thi chay script sua -> kiem tra lai
+# -> ghi ket qua (FIXED / ALREADY_COMPLIANT / SKIPPED / FAILED / ERROR)
+# =============================================================================
+# Toan bo quy trinh khac phuc nam trong block/rescue/always:
+#   block : kiem tra truoc -> sua (neu FAIL) -> kiem tra lai
+#   rescue: neu co task loi bat ngo -> ghi nhan loi
+#   always: luon ghi ket qua remediation vao bao cao
 - name: "6.1.1.1.1 | Remediate CIS rule"
   block:
+    # Dat lai bien ve gia tri mac dinh (ERROR) de khong dung nham ket qua
+    # cua rule chay truoc do
     - name: "6.1.1.1.1 | Reset remediation state"
       ansible.builtin.set_fact:
         cis_rule_status: "ERROR"
@@ -10,14 +24,18 @@
         cis_rule_task_error: false
         cis_rule_task_error_msg: ""
 
+    # Buoc 1: chay phan kiem tra (file _check.yml), ket qua dat vao cis_rule_*
     - name: Check CIS 6.1.1.1.1 before remediation
       ansible.builtin.include_tasks:
         file: 6.1.1.1.1_check.yml
 
+    # Luu trang thai ban dau de so sanh truoc / sau
     - name: Save initial status
       ansible.builtin.set_fact:
         cis_initial_status: "{{ cis_rule_status | default('ERROR') }}"
 
+    # Chay script sua CHI KHI ban dau FAIL (da dat thi khong dong vao he thong)
+    # Co the truyen bien moi truong (DRY_RUN, CIS_RUN_ID, cau hinh TLS...)
     - name: Run remediation script
       ansible.builtin.script:
         cmd: "{{ role_path }}/files/remediation/6.1.1.1.1.sh"
@@ -27,12 +45,15 @@
       changed_when: (cis_fix_result.rc | default(-1) | int) == 0
       when: cis_initial_status == 'FAIL'
 
+    # Audit LAI sau khi sua de lay final status
     - name: Verify remediation result
       ansible.builtin.include_tasks:
         file: 6.1.1.1.1_check.yml
       when: cis_initial_status == 'FAIL'
 
+  # rescue: chi chay khi 1 task trong block loi ngoai du kien
   rescue:
+    # rescue: ghi lai thong bao loi cua task bi hong
     - name: "6.1.1.1.1 | Record unexpected remediation task error"
       ansible.builtin.set_fact:
         cis_rule_task_error: true
@@ -42,7 +63,10 @@
             | default('Task failure in 6.1.1.1.1 remediation')
           }}
 
+  # always: LUON chay (ke ca khi loi) -> rule nao cung co ket qua trong bao cao
   always:
+    # always: gui toan bo du lieu sang common/report_remediation.yml de
+    # phan loai FIXED / ALREADY_COMPLIANT / SKIPPED / FAILED / ERROR
     - name: Record CIS remediation result
       ansible.builtin.include_role:
         name: common

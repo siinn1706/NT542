@@ -1,4 +1,10 @@
 ---
+# =============================================================================
+# member1/tasks/remediation.yml - Danh sach REMEDIATION cua MEMBER1 - nhom Baseline (nen tang he thong)
+# Goi tu playbooks/remediation.yml. Chi gom 5 rule Automated (rule Manual
+# khong tu dong sua).
+# =============================================================================
+# Chi chap nhan cis_rule = all hoac 1 trong 5 rule tu dong cua member nay
 - name: Validate Member 1 rule selection
   ansible.builtin.assert:
     that:
@@ -10,26 +16,31 @@
     fail_msg: "Invalid Member 1 CIS rule: {{ cis_rule | default('all') }}"
     quiet: true
 
+# Khac phuc rule 1.1.1.1: chi chay khi cis_rule = all hoac = 1.1.1.1
 - name: Remediate 1.1.1.1
   ansible.builtin.include_tasks:
     file: rules/1.1.1.1_remediation.yml
   when: (cis_rule | default('all') | string) in ['all', '1.1.1.1']
 
+# Khac phuc rule 1.1.1.2: chi chay khi cis_rule = all hoac = 1.1.1.2
 - name: Remediate 1.1.1.2
   ansible.builtin.include_tasks:
     file: rules/1.1.1.2_remediation.yml
   when: (cis_rule | default('all') | string) in ['all', '1.1.1.2']
 
+# Khac phuc rule 1.1.1.3: chi chay khi cis_rule = all hoac = 1.1.1.3
 - name: Remediate 1.1.1.3
   ansible.builtin.include_tasks:
     file: rules/1.1.1.3_remediation.yml
   when: (cis_rule | default('all') | string) in ['all', '1.1.1.3']
 
+# Khac phuc rule 1.2.1.4: chi chay khi cis_rule = all hoac = 1.2.1.4
 - name: Remediate 1.2.1.4
   ansible.builtin.include_tasks:
     file: rules/1.2.1.4_remediation.yml
   when: (cis_rule | default('all') | string) in ['all', '1.2.1.4']
 
+# Khac phuc rule 1.5.2: chi chay khi cis_rule = all hoac = 1.5.2
 - name: Remediate 1.5.2
   ansible.builtin.include_tasks:
     file: rules/1.5.2_remediation.yml

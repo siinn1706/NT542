@@ -1,4 +1,12 @@
 ---
+# =============================================================================
+# summary.yml - TONG KET lan AUDIT / RE-AUDIT (chay trong 'always' cua audit.yml)
+# - Dem PASS/FAIL/ERROR/PENDING, Automated/Manual, tinh % tuan thu
+# - Kiem tra TOAN VEN bao cao: khong trung, khong thieu, khong du rule,
+#   moi member du 5 auto + 2 manual
+# - Cuoi cung assert: bao cao phai day du va khong co ERROR
+# =============================================================================
+# Lay du lieu dau vao vao bien tam _cis_sum_*
 - name: Calculate CIS report statistics
   ansible.builtin.set_fact:
     _cis_sum_results: "{{ cis_results | default([]) }}"
@@ -8,6 +16,11 @@
     _cis_sum_expected_ids: "{{ cis_expected_audit_ids | default([]) }}"
     _cis_sum_member_mismatches: []
 
+# Dem so luong theo loai va trang thai; tinh cac chi so toan ven:
+# - _cis_sum_dup_keys / _cis_sum_dup_ids: so ban ghi bi trung
+# - _cis_sum_invalid_statuses: status la
+# - cis_missing_ids: rule mong doi nhung KHONG co ket qua
+# - cis_unexpected_ids: co ket qua nhung KHONG nam trong danh sach mong doi
 - name: Compute CIS report counts and integrity checks
   ansible.builtin.set_fact:
     cis_total: "{{ _cis_sum_results | length }}"
@@ -68,6 +81,8 @@
         else []
       }}
 
+# Che do du phong (khi khong co danh sach id mong doi): kiem tra tung member
+# phai co dung 5 Automated + 2 Manual, member nao lech thi ghi vao mismatches
 - name: Check per-member CIS audit coverage
   ansible.builtin.set_fact:
     _cis_sum_member_mismatches: >-
@@ -95,6 +110,9 @@
         | list | length
       ) != (cis_expected_manual_per_member | default(2) | int)
 
+# Bao cao DAY DU khi: khong bi abort, khong trung, khong status la,
+# tong cac trang thai = tong so ban ghi, va khop danh sach id mong doi
+# (hoac khop so luong theo member neu khong co danh sach)
 - name: Compute CIS audit report completeness
   ansible.builtin.set_fact:
     cis_report_complete: >-
@@ -126,6 +144,8 @@
         )
       }}
 
+# In bang tong ket; Compliance = PASS / Total * 100 (%)
+# Neu khong day du -> in them IncompleteReason
 - name: Display CIS report summary
   ansible.builtin.debug:
     msg: >-
@@ -154,6 +174,7 @@
         )
       }}
 
+# In ban tong ket dang co cau truc (callback plugin dung de ghi JSON)
 - name: Record CIS summary state
   ansible.builtin.debug:
     msg:
@@ -177,10 +198,12 @@
       duplicate_ids: "{{ _cis_sum_dup_ids | int }}"
       invalid_statuses: "{{ _cis_sum_invalid_statuses | int }}"
 
+# Danh dau da in tong ket (callback biet la bao cao da ket thuc hop le)
 - name: Mark CIS summary emitted
   ansible.builtin.set_fact:
     cis_summary_emitted: true
 
+# Lam playbook FAIL neu bao cao thieu/sai -> khong the nop bao cao sai ma khong biet
 - name: Validate CIS report completeness
   ansible.builtin.assert:
     that:
@@ -192,6 +215,8 @@
       unexpected={{ cis_unexpected_ids }}, member_mismatches={{ _cis_sum_member_mismatches }}.
     success_msg: "CIS report completeness verified."
 
+# Lam playbook FAIL neu co rule ERROR (loi khi kiem tra).
+# Luu y: rule FAIL (khong dat) KHONG lam playbook loi, chi ERROR moi loi
 - name: Validate CIS audit execution
   ansible.builtin.assert:
     that:

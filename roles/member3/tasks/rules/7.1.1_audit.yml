@@ -1,8 +1,17 @@
 ---
+# =============================================================================
+# CIS 7.1.1 - audit.yml
+# File /etc/passwd: chu root:root, quyen 0644 hoac chat hon.
+# Ly do: chi root duoc sua danh sach tai khoan.
+# -----------------------------------------------------------------------------
+# AUDIT: goi _check.yml roi ghi ket qua vao bao cao (khong sua he thong)
+# =============================================================================
+# Buoc 1: chay phan kiem tra (file _check.yml), ket qua dat vao cis_rule_*
 - name: Check CIS 7.1.1
   ansible.builtin.include_tasks:
     file: 7.1.1_check.yml
 
+# Buoc 2: gui ket qua (cis_rule_* da dat o _check.yml) sang common/report.yml
 - name: Report CIS 7.1.1
   ansible.builtin.include_role:
     name: common

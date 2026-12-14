@@ -1,4 +1,11 @@
 ---
+# =============================================================================
+# ROLE provision - tasks/main.yml
+# Tao ha tang AWS cho lab: Security Group + 2 may EC2 (Controller, Victim) Ubuntu 24.04,
+# sau do sinh file inventory. Chay tu may ca nhan qua playbooks/provision.yml.
+# =============================================================================
+# Bat buoc co IP public cua may ca nhan (bien moi truong MY_PUBLIC_IP) de chi mo SSH
+# cho dung IP nay trong Security Group (khong mo SSH cho ca Internet)
 - name: Validate MY_PUBLIC_IP
   ansible.builtin.assert:
     that:
@@ -6,11 +13,13 @@
     fail_msg: "MY_PUBLIC_IP is missing or invalid."
     success_msg: "MY_PUBLIC_IP is valid."
 
+# Kiem tra credential AWS Academy con hieu luc (sts get-caller-identity); het han -> dung som
 - name: Verify AWS credentials
   amazon.aws.aws_caller_info:
     region: "{{ aws_region }}"
   register: aws_identity
 
+# Tim AMI Ubuntu 24.04 chinh thuc cua Canonical (owner 099720109477) trong region
 - name: Find Ubuntu 24.04 LTS AMI
   amazon.aws.ec2_ami_info:
     region: "{{ aws_region }}"
@@ -22,12 +31,14 @@
       architecture: x86_64
   register: ubuntu_images
 
+# Khong tim thay AMI nao -> dung
 - name: Verify AMI availability
   ansible.builtin.assert:
     that:
       - ubuntu_images.images | length > 0
     fail_msg: "No suitable Ubuntu AMI found."
 
+# Chon AMI moi nhat (sap xep theo ngay tao) de co ban va moi nhat
 - name: Select latest Ubuntu AMI
   ansible.builtin.set_fact:
     selected_ami: >-
@@ -35,6 +46,7 @@
          | sort(attribute='creation_date', reverse=true)
          | first }}
 
+# In thong tin region/VPC/AMI/loai may de doi chieu
 - name: Display infrastructure information
   ansible.builtin.debug:
     msg:
@@ -46,11 +58,14 @@
       - "AMI Name: {{ selected_ami.name }}"
       - "Allowed SSH: {{ ssh_allowed_cidrs }}"
 
+# Tao/tai su dung Security Group (security_group.yml)
 - name: Configure Security Group
   ansible.builtin.import_tasks: security_group.yml
 
+# Tao/tai su dung 2 EC2 (ec2.yml)
 - name: Provision EC2 instances
   ansible.builtin.import_tasks: ec2.yml
 
+# Sinh inventory/hosts.ini tu IP thuc te cua EC2 (inventory.yml)
 - name: Generate inventory
   ansible.builtin.import_tasks: inventory.yml
