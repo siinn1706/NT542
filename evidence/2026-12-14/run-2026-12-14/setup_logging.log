@@ -1,0 +1,80 @@
+
+PLAY [Prepare TLS logging receiver on Controller] ******************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [localhost]
+
+TASK [setup_logging : Validate logging receiver deployment] ********************
+ok: [localhost] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [setup_logging : Install receiver packages] *******************************
+changed: [localhost]
+
+TASK [setup_logging : Create receiver TLS directory] ***************************
+changed: [localhost]
+
+TASK [setup_logging : Install receiver TLS certificates] ***********************
+changed: [localhost] => (item={'name': 'ca.crt', 'mode': '0644'})
+changed: [localhost] => (item={'name': 'server.crt', 'mode': '0644'})
+changed: [localhost] => (item={'name': 'server.key', 'mode': '0640'})
+
+TASK [setup_logging : Ensure AppArmor local configuration directory exists] ****
+ok: [localhost]
+
+TASK [setup_logging : Permit rsyslog to read TLS certificates] *****************
+changed: [localhost]
+
+TASK [setup_logging : Check rsyslog AppArmor profile] **************************
+ok: [localhost]
+
+TASK [setup_logging : Reload rsyslog AppArmor profile] *************************
+changed: [localhost]
+
+TASK [setup_logging : Create remote logging directory] *************************
+changed: [localhost]
+
+TASK [setup_logging : Generate receiver configuration] *************************
+changed: [localhost]
+
+TASK [setup_logging : Validate rsyslog configuration] **************************
+ok: [localhost]
+
+TASK [setup_logging : Enable rsyslog receiver] *********************************
+changed: [localhost]
+
+TASK [setup_logging : Verify TLS listening port] *******************************
+ok: [localhost]
+
+PLAY [Prepare TLS logging permissions on Victim] *******************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [cis-victim]
+
+TASK [Validate logging preparation] ********************************************
+ok: [cis-victim] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Prepare victim AppArmor permissions] *************************************
+included: setup_logging for cis-victim
+
+TASK [setup_logging : Ensure AppArmor local configuration directory exists] ****
+ok: [cis-victim]
+
+TASK [setup_logging : Permit rsyslog to read TLS certificates] *****************
+changed: [cis-victim]
+
+TASK [setup_logging : Check rsyslog AppArmor profile] **************************
+ok: [cis-victim]
+
+TASK [setup_logging : Reload rsyslog AppArmor profile] *************************
+changed: [cis-victim]
+
+PLAY RECAP *********************************************************************
+cis-victim                 : ok=7    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+localhost                  : ok=14   changed=8    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+

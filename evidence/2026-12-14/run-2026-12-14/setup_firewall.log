@@ -1,0 +1,130 @@
+
+PLAY [Prepare CIS Benchmark Firewall] ******************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [cis-victim]
+
+TASK [setup_firewall : Validate firewall deployment target] ********************
+ok: [cis-victim] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [setup_firewall : Ensure UFW is installed] ********************************
+ok: [cis-victim]
+
+TASK [setup_firewall : Validate firewall IPv4 addresses] ***********************
+ok: [cis-victim]
+
+TASK [setup_firewall : Check current UFW status] *******************************
+ok: [cis-victim]
+
+TASK [setup_firewall : Display current UFW status] *****************************
+ok: [cis-victim] => {
+    "msg": [
+        "Status: inactive"
+    ]
+}
+
+TASK [setup_firewall : Configure required UFW rules] ***************************
+changed: [cis-victim] => (item=['allow', 'in', 'from', '172.31.43.54', 'to', 'any', 'port', '22', 'proto', 'tcp'])
+changed: [cis-victim] => (item=['allow', 'out', 'to', '172.31.43.54', 'port', '6514', 'proto', 'tcp'])
+changed: [cis-victim] => (item=['allow', 'out', 'to', '172.31.0.2', 'port', '53', 'proto', 'udp'])
+changed: [cis-victim] => (item=['allow', 'out', 'to', '172.31.0.2', 'port', '53', 'proto', 'tcp'])
+changed: [cis-victim] => (item=['allow', 'out', '80/tcp'])
+changed: [cis-victim] => (item=['allow', 'out', '443/tcp'])
+changed: [cis-victim] => (item=['allow', 'out', '123/udp'])
+changed: [cis-victim] => (item=['allow', 'out', '67/udp'])
+
+TASK [setup_firewall : Display configured firewall rules] **********************
+ok: [cis-victim]
+
+TASK [setup_firewall : Display firewall preparation result] ********************
+ok: [cis-victim] => {
+    "msg": [
+        "Added user rules (see 'ufw status' for running firewall):",
+        "ufw allow from 172.31.43.54 to any port 22 proto tcp",
+        "ufw allow out to 172.31.43.54 port 6514 proto tcp",
+        "ufw allow out to 172.31.0.2 port 53 proto udp",
+        "ufw allow out to 172.31.0.2 port 53 proto tcp",
+        "ufw allow out 80/tcp",
+        "ufw allow out 443/tcp",
+        "ufw allow out 123/udp",
+        "ufw allow out 67/udp"
+    ]
+}
+
+TASK [setup_firewall : Check UFW activation state] *****************************
+ok: [cis-victim]
+
+TASK [setup_firewall : Validate private management connection] *****************
+ok: [cis-victim] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [setup_firewall : Read current firewall default policies] *****************
+ok: [cis-victim]
+
+TASK [setup_firewall : Validate initial firewall policies] *********************
+ok: [cis-victim] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [setup_firewall : Build fresh SSH command] ********************************
+ok: [cis-victim]
+
+TASK [setup_firewall : Verify fresh SSH before enabling UFW] *******************
+ok: [cis-victim -> localhost]
+
+TASK [setup_firewall : Verify SSH source is the approved controller] ***********
+ok: [cis-victim] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [setup_firewall : Schedule automatic UFW rollback] ************************
+changed: [cis-victim]
+
+TASK [setup_firewall : Verify rollback timer is active] ************************
+ok: [cis-victim]
+
+TASK [setup_firewall : Enable UFW] *********************************************
+changed: [cis-victim]
+
+TASK [setup_firewall : Verify fresh SSH and cancel rollback] *******************
+changed: [cis-victim -> localhost]
+
+TASK [setup_firewall : Verify final UFW status] ********************************
+ok: [cis-victim]
+
+TASK [setup_firewall : Display final firewall status] **************************
+ok: [cis-victim] => {
+    "msg": [
+        "Status: active",
+        "Logging: on (low)",
+        "Default: deny (incoming), allow (outgoing), deny (routed)",
+        "New profiles: skip",
+        "",
+        "To                         Action      From",
+        "--                         ------      ----",
+        "22/tcp                     ALLOW IN    172.31.43.54              ",
+        "",
+        "172.31.43.54 6514/tcp      ALLOW OUT   Anywhere                  ",
+        "172.31.0.2 53/udp          ALLOW OUT   Anywhere                  ",
+        "172.31.0.2 53/tcp          ALLOW OUT   Anywhere                  ",
+        "80/tcp                     ALLOW OUT   Anywhere                  ",
+        "443/tcp                    ALLOW OUT   Anywhere                  ",
+        "123/udp                    ALLOW OUT   Anywhere                  ",
+        "67/udp                     ALLOW OUT   Anywhere                  ",
+        "80/tcp (v6)                ALLOW OUT   Anywhere (v6)             ",
+        "443/tcp (v6)               ALLOW OUT   Anywhere (v6)             ",
+        "123/udp (v6)               ALLOW OUT   Anywhere (v6)             ",
+        "67/udp (v6)                ALLOW OUT   Anywhere (v6)             "
+    ]
+}
+
+PLAY RECAP *********************************************************************
+cis-victim                 : ok=22   changed=4    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+

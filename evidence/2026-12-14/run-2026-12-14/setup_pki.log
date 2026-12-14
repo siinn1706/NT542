@@ -1,0 +1,133 @@
+
+PLAY [Prepare CIS Benchmark PKI on Controller] *********************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [localhost]
+
+TASK [setup_pki : Validate PKI deployment] *************************************
+ok: [localhost] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [setup_pki : Install PKI dependencies] ************************************
+ok: [localhost]
+
+TASK [setup_pki : Create protected PKI directory] ******************************
+changed: [localhost]
+
+TASK [setup_pki : Generate CA and server private keys] *************************
+changed: [localhost] => (item=ca)
+changed: [localhost] => (item=server)
+
+TASK [setup_pki : Protect private keys] ****************************************
+ok: [localhost] => (item=ca)
+ok: [localhost] => (item=server)
+
+TASK [setup_pki : Generate CA certificate] *************************************
+changed: [localhost]
+
+TASK [setup_pki : Generate server certificate request] *************************
+changed: [localhost]
+
+TASK [setup_pki : Generate server certificate extensions] **********************
+changed: [localhost]
+
+TASK [setup_pki : Sign server certificate] *************************************
+changed: [localhost]
+
+TASK [setup_pki : Verify server certificate] ***********************************
+ok: [localhost]
+
+TASK [setup_pki : Display PKI verification result] *****************************
+ok: [localhost] => {
+    "msg": [
+        "/etc/cis-log-pki/server.crt: OK"
+    ]
+}
+
+PLAY [Prepare CIS Benchmark PKI on Victim] *************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [cis-victim]
+
+TASK [setup_pki_client : Validate client PKI deployment] ***********************
+ok: [cis-victim] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [setup_pki_client : Install client PKI dependencies] **********************
+ok: [cis-victim]
+
+TASK [setup_pki_client : Ensure syslog group exists] ***************************
+ok: [cis-victim]
+
+TASK [setup_pki_client : Create client TLS directory] **************************
+changed: [cis-victim]
+
+TASK [setup_pki_client : Generate victim private key] **************************
+changed: [cis-victim]
+
+TASK [setup_pki_client : Protect victim private key] ***************************
+changed: [cis-victim]
+
+TASK [setup_pki_client : Generate victim certificate request] ******************
+changed: [cis-victim]
+
+TASK [setup_pki_client : Read victim certificate request] **********************
+ok: [cis-victim]
+
+TASK [setup_pki_client : Create client signing directory on controller] ********
+changed: [cis-victim -> localhost]
+
+TASK [setup_pki_client : Transfer victim CSR to controller] ********************
+changed: [cis-victim -> localhost]
+
+TASK [setup_pki_client : Generate client certificate extensions] ***************
+changed: [cis-victim -> localhost]
+
+TASK [setup_pki_client : Sign victim certificate using CA] *********************
+changed: [cis-victim -> localhost]
+
+TASK [setup_pki_client : Verify signed client certificate] *********************
+ok: [cis-victim -> localhost]
+
+TASK [setup_pki_client : Read signed client certificate] ***********************
+ok: [cis-victim -> localhost]
+
+TASK [setup_pki_client : Read CA certificate] **********************************
+ok: [cis-victim -> localhost]
+
+TASK [setup_pki_client : Install CA certificate] *******************************
+changed: [cis-victim]
+
+TASK [setup_pki_client : Install victim certificate] ***************************
+changed: [cis-victim]
+
+TASK [setup_pki_client : Verify victim certificate trust] **********************
+ok: [cis-victim]
+
+TASK [setup_pki_client : Extract certificate public key] ***********************
+ok: [cis-victim]
+
+TASK [setup_pki_client : Extract public key from private key] ******************
+ok: [cis-victim]
+
+TASK [setup_pki_client : Verify certificate and private key match] *************
+ok: [cis-victim] => {
+    "changed": false,
+    "msg": "Victim certificate and private key match."
+}
+
+TASK [setup_pki_client : Display client PKI verification result] ***************
+ok: [cis-victim] => {
+    "msg": [
+        "/etc/rsyslog-tls/victim.crt: OK"
+    ]
+}
+
+PLAY RECAP *********************************************************************
+cis-victim                 : ok=23   changed=10   unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+localhost                  : ok=12   changed=6    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+

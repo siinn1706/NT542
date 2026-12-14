@@ -1,0 +1,72 @@
+
+PLAY [Deploy CIS Benchmark Application] ****************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [cis-victim]
+
+TASK [setup_application : Validate application deployment target] **************
+ok: [cis-victim] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [setup_application : Install Docker] **************************************
+changed: [cis-victim]
+
+TASK [setup_application : Create Docker configuration directory] ***************
+ok: [cis-victim]
+
+TASK [setup_application : Check existing Docker daemon configuration] **********
+ok: [cis-victim]
+
+TASK [setup_application : Read existing Docker daemon configuration] ***********
+skipping: [cis-victim]
+
+TASK [setup_application : Preserve existing Docker configuration] **************
+ok: [cis-victim]
+
+TASK [setup_application : Disable automatic Docker IP forwarding] **************
+changed: [cis-victim]
+
+TASK [setup_application : Enable and start Docker service] *********************
+changed: [cis-victim]
+
+TASK [setup_application : Create Nginx configuration directory] ****************
+changed: [cis-victim]
+
+TASK [setup_application : Generate Nginx configuration] ************************
+changed: [cis-victim]
+
+TASK [setup_application : Check existing Nginx container] **********************
+ok: [cis-victim]
+
+TASK [setup_application : Create Nginx container] ******************************
+changed: [cis-victim]
+
+TASK [setup_application : Inspect Nginx container] *****************************
+ok: [cis-victim]
+
+TASK [setup_application : Extract Nginx container information] *****************
+ok: [cis-victim]
+
+TASK [setup_application : Validate Nginx container configuration] **************
+ok: [cis-victim] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [setup_application : Start Nginx container if stopped] ********************
+skipping: [cis-victim]
+
+TASK [setup_application : Restart existing Nginx after configuration change] ***
+skipping: [cis-victim]
+
+TASK [setup_application : Verify Nginx HTTP response] **************************
+ok: [cis-victim]
+
+TASK [setup_application : Deploy optional WordPress and MariaDB demo stack] ****
+skipping: [cis-victim]
+
+PLAY RECAP *********************************************************************
+cis-victim                 : ok=16   changed=6    unreachable=0    failed=0    skipped=4    rescued=0    ignored=0   
+

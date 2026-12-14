@@ -1,0 +1,13 @@
+Rule: 1.1.1.11 - Ensure unused filesystems kernel modules are not available
+Host: ip-172-31-37-96
+TimestampUTC: 2026-12-14T12:17:42Z
+Kernel: 7.0.0-1021-aws
+ModuleDir: /lib/modules/7.0.0-1021-aws/kernel/fs
+Mode: read-only
+MountedFSTypes: autofs binfmt_misc bpf cgroup2 configfs debugfs devpts devtmpfs efivarfs ext4 fusectl hugetlbfs mqueue nsfs overlay proc pstore securityfs squashfs sysfs tmpfs tracefs vfat
+InUseModules: autofs autofs4 binfmt_misc bpf cgroup2 configfs debugfs devpts devtmpfs efivarfs ext4 fusectl garp hugetlbfs i2c_smbus inet_diag intel_rapl_common ip6_udp_tunnel ip6t_REJECT ip6t_rt ip_set ipt_REJECT llc mqueue mrp nf_conntrack nf_defrag_ipv4 nf_defrag_ipv6 nf_log_syslog nf_nat nf_reject_ipv4 nf_reject_ipv6 nf_tables nfit nfnetlink nft_chain_nat nft_compat nft_limit nls_iso8859_1 nsfs overlay parport proc pstore qrtr sch_fq_codel securityfs squashfs stp sysfs tmpfs tracefs udp_tunnel vfat x_tables xfrm_algo xfrm_user xt_LOG xt_MASQUERADE xt_addrtype xt_conntrack xt_hl xt_tcpudp
+Kept (56): autofs4(loaded) binfmt_misc(loaded) isofs mac_celtic mac_centeuro mac_croatian mac_cyrillic mac_gaelic mac_greek mac_iceland mac_inuit mac_roman mac_romanian mac_turkish msdos nls_ascii nls_cp1250 nls_cp1251 nls_cp1255 nls_cp737 nls_cp775 nls_cp850 nls_cp852 nls_cp855 nls_cp857 nls_cp860 nls_cp861 nls_cp862 nls_cp863 nls_cp864 nls_cp865 nls_cp866 nls_cp869 nls_cp874 nls_cp932 nls_cp936 nls_cp949 nls_cp950 nls_euc_jp nls_iso8859_1(loaded) nls_iso8859_13 nls_iso8859_14 nls_iso8859_15 nls_iso8859_2 nls_iso8859_3 nls_iso8859_4 nls_iso8859_5 nls_iso8859_6 nls_iso8859_7 nls_iso8859_9 nls_koi8_r nls_koi8_ru nls_koi8_u nls_ucs2_utils nls_utf8 overlay(loaded)
+Disabled (0): none
+Dedicated (6): cramfs:disabled freevxfs:disabled hfs:disabled hfsplus:loadable jffs2:loadable udf:loadable
+LoadableUnused (61): 9p adfs affs befs bfs blocklayoutdriver btrfs cachefiles ceph cifs cifs_md4 coda cuse dlm efs erofs exfat f2fs gfs2 grace hpfs jfs kafs ksmbd lockd minix netfs nfs nfs_acl nfs_layout_flexfiles nfs_layout_nfsv41_files nfsd nfsv2 nfsv3 nfsv4 nilfs2 ntfs3 ocfs2 ocfs2_dlm ocfs2_dlmfs ocfs2_nodemanager ocfs2_stack_o2cb ocfs2_stack_user ocfs2_stackglue omfs orangefs pstore_blk pstore_zone qnx4 qnx6 quota_tree quota_v1 quota_v2 ramoops romfs ubifs ufs vboxsf virtiofs xfs zonefs
+[MANUAL] AssessmentCandidate=REVIEW_REQUIRED; 61 unused filesystem modules are still loadable (read-only collector; no modules unloaded or modified)

@@ -1,0 +1,44 @@
+
+========== CIS Benchmark Audit ==========
+[PASS] 1.1.1.1 Ensure cramfs kernel module is not available | Diff: State=disabled, Exists=True, Builtin=False, Loaded=False, InUse=False, Blacklisted=True, Blocked=True, Intervention=none ? N/A
+[PASS] 1.1.1.2 Ensure freevxfs kernel module is not available | Diff: State=disabled, Exists=True, Builtin=False, Loaded=False, InUse=False, Blacklisted=True, Blocked=True, Intervention=none ? N/A
+[PASS] 1.1.1.3 Ensure hfs kernel module is not available | Diff: State=disabled, Exists=True, Builtin=False, Loaded=False, InUse=False, Blacklisted=True, Blocked=True, Intervention=none ? N/A
+[PASS] 1.2.1.4 Ensure access to /etc/apt/trusted.gpg.d directory is configured | Diff: Mode=0755, UID=0, GID=0 = Mode=0755, UID=0, GID=0
+[PASS] 1.5.2 Ensure fs.protected_symlinks is configured | Diff: Runtime=1, Persistent=1, File=/usr/lib/sysctl.d/99-protect-links.conf, EtcConflicts=none <> 1
+[PASS] 6.2.3.30
+[PASS] 1.2.2.1
+[PASS] 3.3.1.1 Ensure net.ipv4.ip_forward is configured | Diff: Runtime=0, Persistent=0 <> 1
+[PASS] 3.3.1.2 Ensure net.ipv4.conf.all.forwarding is configured | Diff: Runtime=0, Persistent=0 <> 1
+[PASS] 3.3.1.3 Ensure net.ipv4.conf.default.forwarding is configured | Diff: Runtime=0, Persistent=0 <> 1
+[PASS] 4.1.4 Ensure ufw outgoing default is configured | Diff: deny (outgoing) <> allow (outgoing)
+[PASS] 5.1.24 Ensure sshd ListenAddress is configured | Diff: Configured=172.31.37.96:22, Runtime=172.31.37.96:22 <> All local addresses
+[PASS] 2.1.4
+[PASS] 3.1.1
+[PASS] 5.4.3.1 Ensure nologin is not listed in /etc/shells | Diff: nologin=absent ? N/A
+[PASS] 5.4.3.2 Ensure default user shell timeout is configured | Diff: File=/etc/profile.d/50-tmout.sh, TMOUT=900, Readonly=true, Export=true ? N/A
+[PASS] 7.1.1 Ensure access to /etc/passwd is configured | Diff: Mode=644, UID=0, GID=0 = Mode=644, UID=0, GID=0
+[PASS] 7.1.2 Ensure access to /etc/passwd- is configured | Diff: Mode=644, UID=0, GID=0 = Mode=644, UID=0, GID=0
+[PASS] 7.1.3 Ensure access to /etc/group is configured | Diff: Mode=644, UID=0, GID=0 = Mode=644, UID=0, GID=0
+[PASS] 7.1.13
+[PASS] 1.1.1.11
+[PASS] 6.1.1.1.1 Ensure journald service is active | Diff: Service=active ? N/A
+[PASS] 6.1.2.1 Ensure rsyslog is installed | Diff: Package=rsyslog, Installed=True = Package=rsyslog, Installed=True
+[PASS] 6.1.2.2 Ensure rsyslog service is enabled and active | Diff: Enabled=enabled, Active=active ? N/A
+[PASS] 6.1.2.8 Ensure rsyslog-gnutls is installed | Diff: Package=rsyslog-gnutls, Installed=True ? N/A
+[PASS] 6.1.2.9 Ensure rsyslog forwarding uses gtls | Diff: Config=PASS, RuntimeDelivery=UNVERIFIED, Target=172.31.43.54:6514, Protocol=tcp, StreamDriver=gtls, StreamDriverMode=1, StreamDriverAuthMode=x509/name, PermittedPeers=cis-controller, Source=/etc/rsyslog.d/60-cis-tls-forward.conf:8 ? N/A
+[PASS] 6.1.1.1.4
+[PASS] 6.1.1.1.5
+
+========== SUMMARY ==========
+Run ID: cis-20261214T124748Z-14912-3312
+Action: re_audit
+Host: cis-victim
+Total: 28
+Automated: 20
+Manual: 8
+PASS: 28
+FAIL: 0
+ERROR: 0
+PENDING: 0
+Compliance: 100.0%
+Complete: true

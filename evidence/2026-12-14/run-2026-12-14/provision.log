@@ -1,0 +1,859 @@
+
+PLAY [Provision CIS Benchmark AWS infrastructure] ******************************
+
+TASK [provision : Validate MY_PUBLIC_IP] ***************************************
+ok: [localhost] => {
+    "changed": false,
+    "msg": "MY_PUBLIC_IP is valid."
+}
+
+TASK [provision : Verify AWS credentials] **************************************
+ok: [localhost]
+
+TASK [provision : Find Ubuntu 24.04 LTS AMI] ***********************************
+ok: [localhost]
+
+TASK [provision : Verify AMI availability] *************************************
+ok: [localhost] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [provision : Select latest Ubuntu AMI] ************************************
+ok: [localhost]
+
+TASK [provision : Display infrastructure information] **************************
+ok: [localhost] => {
+    "msg": [
+        "Region: us-east-1",
+        "VPC: vpc-04df6d0a28a76ffa4",
+        "Subnet: subnet-0fca8d55e79b936ea",
+        "Key Pair: nt542",
+        "AMI ID: ami-0a084a1652a5603a3",
+        "AMI Name: ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-20261211",
+        "Allowed SSH: ['171.250.165.146/32']"
+    ]
+}
+
+TASK [provision : Create or reuse CIS Benchmark Security Group] ****************
+ok: [localhost]
+
+TASK [provision : Configure internal communication] ****************************
+ok: [localhost]
+
+TASK [provision : Save Security Group ID] **************************************
+ok: [localhost]
+
+TASK [provision : Display Security Group information] **************************
+ok: [localhost] => {
+    "msg": [
+        "Name: cis-benchmark-sg",
+        "ID: sg-0167150c4e244735e",
+        "Allowed SSH: ['171.250.165.146/32']"
+    ]
+}
+
+TASK [provision : Create or reuse EC2 instances] *******************************
+ok: [localhost] => (item=cis-victim)
+ok: [localhost] => (item=cis-controller)
+
+TASK [provision : Validate provisioned EC2 instances] **************************
+ok: [localhost] => (item=cis-victim) => {
+    "ansible_loop_var": "item",
+    "changed": false,
+    "item": {
+        "ansible_loop_var": "item",
+        "changed": false,
+        "changes": [],
+        "failed": false,
+        "instance_ids": [
+            "i-029e0c494a0c3d9c8"
+        ],
+        "instances": [
+            {
+                "ami_launch_index": 0,
+                "architecture": "x86_64",
+                "block_device_mappings": [
+                    {
+                        "device_name": "/dev/sda1",
+                        "ebs": {
+                            "attach_time": "2026-12-14T09:06:27+00:00",
+                            "delete_on_termination": true,
+                            "ebs_card_index": 0,
+                            "status": "attached",
+                            "volume_id": "vol-04087eaf77d5a9425"
+                        }
+                    }
+                ],
+                "boot_mode": "uefi-preferred",
+                "capacity_reservation_specification": {
+                    "capacity_reservation_preference": "open"
+                },
+                "client_token": "2d5a13d811244db59fca3c733c409da3",
+                "cpu_options": {
+                    "core_count": 1,
+                    "threads_per_core": 2
+                },
+                "current_instance_boot_mode": "uefi",
+                "ebs_optimized": false,
+                "ena_support": true,
+                "enclave_options": {
+                    "enabled": false
+                },
+                "hibernation_options": {
+                    "configured": false
+                },
+                "hypervisor": "xen",
+                "image_id": "ami-0a084a1652a5603a3",
+                "instance_id": "i-029e0c494a0c3d9c8",
+                "instance_type": "t3.small",
+                "key_name": "nt542",
+                "launch_time": "2026-12-14T09:06:26+00:00",
+                "maintenance_options": {
+                    "auto_recovery": "default",
+                    "reboot_migration": "default"
+                },
+                "metadata_options": {
+                    "http_endpoint": "enabled",
+                    "http_protocol_ipv6": "disabled",
+                    "http_put_response_hop_limit": 1,
+                    "http_tokens": "required",
+                    "instance_metadata_tags": "disabled",
+                    "state": "applied"
+                },
+                "monitoring": {
+                    "state": "disabled"
+                },
+                "network_interfaces": [
+                    {
+                        "association": {
+                            "ip_owner_id": "amazon",
+                            "public_dns_name": "ec2-54-197-92-251.compute-1.amazonaws.com",
+                            "public_ip": "54.197.92.251"
+                        },
+                        "attachment": {
+                            "attach_time": "2026-12-14T09:06:26+00:00",
+                            "attachment_id": "eni-attach-0865159024e06fc2f",
+                            "delete_on_termination": true,
+                            "device_index": 0,
+                            "network_card_index": 0,
+                            "status": "attached"
+                        },
+                        "description": "",
+                        "groups": [
+                            {
+                                "group_id": "sg-0167150c4e244735e",
+                                "group_name": "cis-benchmark-sg"
+                            }
+                        ],
+                        "interface_type": "interface",
+                        "ipv6_addresses": [],
+                        "mac_address": "0e:ff:c4:e1:63:49",
+                        "network_interface_id": "eni-0026368d1eae62fe4",
+                        "operator": {
+                            "managed": false
+                        },
+                        "owner_id": "295089402765",
+                        "private_dns_name": "ip-172-31-37-96.ec2.internal",
+                        "private_ip_address": "172.31.37.96",
+                        "private_ip_addresses": [
+                            {
+                                "association": {
+                                    "ip_owner_id": "amazon",
+                                    "public_dns_name": "ec2-54-197-92-251.compute-1.amazonaws.com",
+                                    "public_ip": "54.197.92.251"
+                                },
+                                "primary": true,
+                                "private_dns_name": "ip-172-31-37-96.ec2.internal",
+                                "private_ip_address": "172.31.37.96"
+                            }
+                        ],
+                        "source_dest_check": true,
+                        "status": "in-use",
+                        "subnet_id": "subnet-0fca8d55e79b936ea",
+                        "vpc_id": "vpc-04df6d0a28a76ffa4"
+                    }
+                ],
+                "network_performance_options": {
+                    "bandwidth_weighting": "default"
+                },
+                "operator": {
+                    "hidden_by_default": false,
+                    "managed": false
+                },
+                "placement": {
+                    "availability_zone": "us-east-1a",
+                    "availability_zone_id": "use1-az6",
+                    "group_name": "",
+                    "tenancy": "default"
+                },
+                "platform_details": "Linux/UNIX",
+                "private_dns_name": "ip-172-31-37-96.ec2.internal",
+                "private_dns_name_options": {
+                    "enable_resource_name_dns_a_record": false,
+                    "enable_resource_name_dns_aaaa_record": false,
+                    "hostname_type": "ip-name"
+                },
+                "private_ip_address": "172.31.37.96",
+                "product_codes": [],
+                "public_dns_name": "ec2-54-197-92-251.compute-1.amazonaws.com",
+                "public_ip_address": "54.197.92.251",
+                "root_device_name": "/dev/sda1",
+                "root_device_type": "ebs",
+                "secondary_interfaces": [],
+                "security_groups": [
+                    {
+                        "group_id": "sg-0167150c4e244735e",
+                        "group_name": "cis-benchmark-sg"
+                    }
+                ],
+                "source_dest_check": true,
+                "state": {
+                    "code": 16,
+                    "name": "running"
+                },
+                "state_transition_reason": "",
+                "subnet_id": "subnet-0fca8d55e79b936ea",
+                "tags": {
+                    "ManagedBy": "Ansible",
+                    "Name": "cis-victim",
+                    "Project": "cis-benchmark",
+                    "Role": "victim"
+                },
+                "usage_operation": "RunInstances",
+                "usage_operation_update_time": "2026-12-14T09:06:26+00:00",
+                "virtualization_type": "hvm",
+                "vpc_id": "vpc-04df6d0a28a76ffa4"
+            }
+        ],
+        "invocation": {
+            "module_args": {
+                "aap_callback": null,
+                "access_key": null,
+                "additional_info": null,
+                "availability_zone": null,
+                "aws_ca_bundle": null,
+                "aws_config": null,
+                "count": null,
+                "cpu_credit_specification": null,
+                "cpu_options": null,
+                "debug_botocore_endpoint_logs": false,
+                "detailed_monitoring": null,
+                "ebs_optimized": null,
+                "endpoint_url": null,
+                "exact_count": null,
+                "filters": {
+                    "instance-state-name": [
+                        "pending",
+                        "running",
+                        "stopping",
+                        "stopped"
+                    ],
+                    "tag:Name": "cis-victim",
+                    "tag:Project": "cis-benchmark",
+                    "tag:Role": "victim",
+                    "vpc-id": "vpc-04df6d0a28a76ffa4"
+                },
+                "hibernation_options": false,
+                "iam_instance_profile": null,
+                "image": null,
+                "image_id": "ami-0a084a1652a5603a3",
+                "instance_ids": [],
+                "instance_initiated_shutdown_behavior": null,
+                "instance_type": "t3.small",
+                "key_name": "nt542",
+                "launch_template": null,
+                "license_specifications": null,
+                "metadata_options": {
+                    "http_endpoint": "enabled",
+                    "http_protocol_ipv6": "disabled",
+                    "http_put_response_hop_limit": 1,
+                    "http_tokens": "required",
+                    "instance_metadata_tags": "disabled"
+                },
+                "name": "cis-victim",
+                "network": null,
+                "network_interfaces": [
+                    {
+                        "assign_public_ip": true,
+                        "delete_on_termination": true,
+                        "description": null,
+                        "device_index": 0,
+                        "groups": [
+                            "sg-0167150c4e244735e"
+                        ],
+                        "ipv6_addresses": null,
+                        "private_ip_address": null,
+                        "private_ip_addresses": null,
+                        "subnet_id": "subnet-0fca8d55e79b936ea"
+                    }
+                ],
+                "network_interfaces_ids": null,
+                "placement": null,
+                "placement_group": null,
+                "profile": null,
+                "purge_tags": false,
+                "region": "us-east-1",
+                "secret_key": null,
+                "security_group": null,
+                "security_groups": [],
+                "session_token": null,
+                "source_dest_check": null,
+                "state": "running",
+                "tags": {
+                    "ManagedBy": "Ansible",
+                    "Name": "cis-victim",
+                    "Project": "cis-benchmark",
+                    "Role": "victim"
+                },
+                "tenancy": null,
+                "termination_protection": null,
+                "user_data": null,
+                "validate_certs": true,
+                "volumes": [
+                    {
+                        "device_name": "/dev/sda1",
+                        "ebs": {
+                            "delete_on_termination": true,
+                            "volume_size": "20",
+                            "volume_type": "gp3"
+                        }
+                    }
+                ],
+                "vpc_subnet_id": "subnet-0fca8d55e79b936ea",
+                "wait": true,
+                "wait_timeout": 600
+            }
+        },
+        "item": {
+            "instance_type": "t3.small",
+            "name": "cis-victim",
+            "role": "victim",
+            "volume_size": 20
+        },
+        "msg": "Instances started",
+        "reboot_failed": [],
+        "reboot_success": [],
+        "start_failed": [],
+        "start_success": []
+    },
+    "msg": "All assertions passed"
+}
+ok: [localhost] => (item=cis-controller) => {
+    "ansible_loop_var": "item",
+    "changed": false,
+    "item": {
+        "ansible_loop_var": "item",
+        "changed": false,
+        "changes": [],
+        "failed": false,
+        "instance_ids": [
+            "i-0ff625cd3c61007c8"
+        ],
+        "instances": [
+            {
+                "ami_launch_index": 0,
+                "architecture": "x86_64",
+                "block_device_mappings": [
+                    {
+                        "device_name": "/dev/sda1",
+                        "ebs": {
+                            "attach_time": "2026-12-14T09:09:58+00:00",
+                            "delete_on_termination": true,
+                            "ebs_card_index": 0,
+                            "status": "attached",
+                            "volume_id": "vol-04d84af866d8652d5"
+                        }
+                    }
+                ],
+                "boot_mode": "uefi-preferred",
+                "capacity_reservation_specification": {
+                    "capacity_reservation_preference": "open"
+                },
+                "client_token": "81f04f95e9c6411e910b64091502cbb0",
+                "cpu_options": {
+                    "core_count": 1,
+                    "threads_per_core": 2
+                },
+                "current_instance_boot_mode": "uefi",
+                "ebs_optimized": false,
+                "ena_support": true,
+                "enclave_options": {
+                    "enabled": false
+                },
+                "hibernation_options": {
+                    "configured": false
+                },
+                "hypervisor": "xen",
+                "image_id": "ami-0a084a1652a5603a3",
+                "instance_id": "i-0ff625cd3c61007c8",
+                "instance_type": "t3.small",
+                "key_name": "nt542",
+                "launch_time": "2026-12-14T09:09:57+00:00",
+                "maintenance_options": {
+                    "auto_recovery": "default",
+                    "reboot_migration": "default"
+                },
+                "metadata_options": {
+                    "http_endpoint": "enabled",
+                    "http_protocol_ipv6": "disabled",
+                    "http_put_response_hop_limit": 1,
+                    "http_tokens": "required",
+                    "instance_metadata_tags": "disabled",
+                    "state": "applied"
+                },
+                "monitoring": {
+                    "state": "disabled"
+                },
+                "network_interfaces": [
+                    {
+                        "association": {
+                            "ip_owner_id": "amazon",
+                            "public_dns_name": "ec2-32-198-118-15.compute-1.amazonaws.com",
+                            "public_ip": "32.198.118.15"
+                        },
+                        "attachment": {
+                            "attach_time": "2026-12-14T09:09:57+00:00",
+                            "attachment_id": "eni-attach-0ed96e7dd17174a9b",
+                            "delete_on_termination": true,
+                            "device_index": 0,
+                            "network_card_index": 0,
+                            "status": "attached"
+                        },
+                        "description": "",
+                        "groups": [
+                            {
+                                "group_id": "sg-0167150c4e244735e",
+                                "group_name": "cis-benchmark-sg"
+                            }
+                        ],
+                        "interface_type": "interface",
+                        "ipv6_addresses": [],
+                        "mac_address": "0e:ff:e8:79:b4:e7",
+                        "network_interface_id": "eni-0b72844807989792f",
+                        "operator": {
+                            "managed": false
+                        },
+                        "owner_id": "295089402765",
+                        "private_dns_name": "ip-172-31-43-54.ec2.internal",
+                        "private_ip_address": "172.31.43.54",
+                        "private_ip_addresses": [
+                            {
+                                "association": {
+                                    "ip_owner_id": "amazon",
+                                    "public_dns_name": "ec2-32-198-118-15.compute-1.amazonaws.com",
+                                    "public_ip": "32.198.118.15"
+                                },
+                                "primary": true,
+                                "private_dns_name": "ip-172-31-43-54.ec2.internal",
+                                "private_ip_address": "172.31.43.54"
+                            }
+                        ],
+                        "source_dest_check": true,
+                        "status": "in-use",
+                        "subnet_id": "subnet-0fca8d55e79b936ea",
+                        "vpc_id": "vpc-04df6d0a28a76ffa4"
+                    }
+                ],
+                "network_performance_options": {
+                    "bandwidth_weighting": "default"
+                },
+                "operator": {
+                    "hidden_by_default": false,
+                    "managed": false
+                },
+                "placement": {
+                    "availability_zone": "us-east-1a",
+                    "availability_zone_id": "use1-az6",
+                    "group_name": "",
+                    "tenancy": "default"
+                },
+                "platform_details": "Linux/UNIX",
+                "private_dns_name": "ip-172-31-43-54.ec2.internal",
+                "private_dns_name_options": {
+                    "enable_resource_name_dns_a_record": false,
+                    "enable_resource_name_dns_aaaa_record": false,
+                    "hostname_type": "ip-name"
+                },
+                "private_ip_address": "172.31.43.54",
+                "product_codes": [],
+                "public_dns_name": "ec2-32-198-118-15.compute-1.amazonaws.com",
+                "public_ip_address": "32.198.118.15",
+                "root_device_name": "/dev/sda1",
+                "root_device_type": "ebs",
+                "secondary_interfaces": [],
+                "security_groups": [
+                    {
+                        "group_id": "sg-0167150c4e244735e",
+                        "group_name": "cis-benchmark-sg"
+                    }
+                ],
+                "source_dest_check": true,
+                "state": {
+                    "code": 16,
+                    "name": "running"
+                },
+                "state_transition_reason": "",
+                "subnet_id": "subnet-0fca8d55e79b936ea",
+                "tags": {
+                    "ManagedBy": "Ansible",
+                    "Name": "cis-controller",
+                    "Project": "cis-benchmark",
+                    "Role": "controller"
+                },
+                "usage_operation": "RunInstances",
+                "usage_operation_update_time": "2026-12-14T09:09:57+00:00",
+                "virtualization_type": "hvm",
+                "vpc_id": "vpc-04df6d0a28a76ffa4"
+            }
+        ],
+        "invocation": {
+            "module_args": {
+                "aap_callback": null,
+                "access_key": null,
+                "additional_info": null,
+                "availability_zone": null,
+                "aws_ca_bundle": null,
+                "aws_config": null,
+                "count": null,
+                "cpu_credit_specification": null,
+                "cpu_options": null,
+                "debug_botocore_endpoint_logs": false,
+                "detailed_monitoring": null,
+                "ebs_optimized": null,
+                "endpoint_url": null,
+                "exact_count": null,
+                "filters": {
+                    "instance-state-name": [
+                        "pending",
+                        "running",
+                        "stopping",
+                        "stopped"
+                    ],
+                    "tag:Name": "cis-controller",
+                    "tag:Project": "cis-benchmark",
+                    "tag:Role": "controller",
+                    "vpc-id": "vpc-04df6d0a28a76ffa4"
+                },
+                "hibernation_options": false,
+                "iam_instance_profile": null,
+                "image": null,
+                "image_id": "ami-0a084a1652a5603a3",
+                "instance_ids": [],
+                "instance_initiated_shutdown_behavior": null,
+                "instance_type": "t3.small",
+                "key_name": "nt542",
+                "launch_template": null,
+                "license_specifications": null,
+                "metadata_options": {
+                    "http_endpoint": "enabled",
+                    "http_protocol_ipv6": "disabled",
+                    "http_put_response_hop_limit": 1,
+                    "http_tokens": "required",
+                    "instance_metadata_tags": "disabled"
+                },
+                "name": "cis-controller",
+                "network": null,
+                "network_interfaces": [
+                    {
+                        "assign_public_ip": true,
+                        "delete_on_termination": true,
+                        "description": null,
+                        "device_index": 0,
+                        "groups": [
+                            "sg-0167150c4e244735e"
+                        ],
+                        "ipv6_addresses": null,
+                        "private_ip_address": null,
+                        "private_ip_addresses": null,
+                        "subnet_id": "subnet-0fca8d55e79b936ea"
+                    }
+                ],
+                "network_interfaces_ids": null,
+                "placement": null,
+                "placement_group": null,
+                "profile": null,
+                "purge_tags": false,
+                "region": "us-east-1",
+                "secret_key": null,
+                "security_group": null,
+                "security_groups": [],
+                "session_token": null,
+                "source_dest_check": null,
+                "state": "running",
+                "tags": {
+                    "ManagedBy": "Ansible",
+                    "Name": "cis-controller",
+                    "Project": "cis-benchmark",
+                    "Role": "controller"
+                },
+                "tenancy": null,
+                "termination_protection": null,
+                "user_data": null,
+                "validate_certs": true,
+                "volumes": [
+                    {
+                        "device_name": "/dev/sda1",
+                        "ebs": {
+                            "delete_on_termination": true,
+                            "volume_size": "20",
+                            "volume_type": "gp3"
+                        }
+                    }
+                ],
+                "vpc_subnet_id": "subnet-0fca8d55e79b936ea",
+                "wait": true,
+                "wait_timeout": 600
+            }
+        },
+        "item": {
+            "instance_type": "t3.small",
+            "name": "cis-controller",
+            "role": "controller",
+            "volume_size": 20
+        },
+        "msg": "Instances started",
+        "reboot_failed": [],
+        "reboot_success": [],
+        "start_failed": [],
+        "start_success": []
+    },
+    "msg": "All assertions passed"
+}
+
+TASK [provision : Display EC2 information] *************************************
+ok: [localhost] => (item=cis-victim) => {
+    "msg": [
+        "Name: cis-victim",
+        "Role: victim",
+        "Instance ID: i-029e0c494a0c3d9c8",
+        "Instance Type: t3.small",
+        "Public IP: 54.197.92.251",
+        "Private IP: 172.31.37.96",
+        "State: running"
+    ]
+}
+ok: [localhost] => (item=cis-controller) => {
+    "msg": [
+        "Name: cis-controller",
+        "Role: controller",
+        "Instance ID: i-0ff625cd3c61007c8",
+        "Instance Type: t3.small",
+        "Public IP: 32.198.118.15",
+        "Private IP: 172.31.43.54",
+        "State: running"
+    ]
+}
+
+TASK [provision : Generate EC2 inventory] **************************************
+ok: [localhost]
+
+TASK [provision : Refresh Ansible inventory] ***********************************
+
+PLAY [Wait for EC2 SSH connections] ********************************************
+
+TASK [Wait until SSH is available] *********************************************
+ok: [cis-victim]
+ok: [cis-controller]
+
+PLAY [Setup CIS Benchmark Victim] **********************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [cis-victim]
+
+TASK [setup_victim : Verify victim operating system] ***************************
+ok: [cis-victim] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [setup_victim : Install CIS Benchmark required packages] ******************
+ok: [cis-victim]
+
+TASK [setup_victim : Gather victim service information] ************************
+ok: [cis-victim]
+
+TASK [setup_victim : Display victim service status] ****************************
+ok: [cis-victim] => (item=ssh.service) => {
+    "msg": [
+        "Service: ssh.service",
+        "State: running",
+        "Status: disabled"
+    ]
+}
+ok: [cis-victim] => (item=ssh.socket) => {
+    "msg": [
+        "Service: ssh.socket",
+        "State: not detected",
+        "Status: unknown"
+    ]
+}
+ok: [cis-victim] => (item=ufw.service) => {
+    "msg": [
+        "Service: ufw.service",
+        "State: stopped",
+        "Status: enabled"
+    ]
+}
+ok: [cis-victim] => (item=auditd.service) => {
+    "msg": [
+        "Service: auditd.service",
+        "State: running",
+        "Status: enabled"
+    ]
+}
+ok: [cis-victim] => (item=rsyslog.service) => {
+    "msg": [
+        "Service: rsyslog.service",
+        "State: running",
+        "Status: enabled"
+    ]
+}
+ok: [cis-victim] => (item=systemd-journald.service) => {
+    "msg": [
+        "Service: systemd-journald.service",
+        "State: running",
+        "Status: static"
+    ]
+}
+
+PLAY [Setup CIS Benchmark Controller] ******************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [cis-controller]
+
+TASK [setup_controller : Install controller system packages] *******************
+ok: [cis-controller]
+
+TASK [setup_controller : Create virtual environment directory] *****************
+ok: [cis-controller]
+
+TASK [setup_controller : Install Ansible Core in virtual environment] **********
+ok: [cis-controller]
+
+TASK [setup_controller : Create project directory] *****************************
+ok: [cis-controller]
+
+TASK [setup_controller : Verify Ansible installation] **************************
+ok: [cis-controller]
+
+TASK [setup_controller : Display Ansible version] ******************************
+ok: [cis-controller] => {
+    "msg": [
+        "ansible [core 2.17.14]",
+        "  config file = None",
+        "  configured module search path = ['/home/ubuntu/.ansible/plugins/modules', '/usr/share/ansible/plugins/modules']",
+        "  ansible python module location = /home/ubuntu/.venvs/ansible/lib/python3.12/site-packages/ansible",
+        "  ansible collection location = /home/ubuntu/.ansible/collections:/usr/share/ansible/collections",
+        "  executable location = /home/ubuntu/.venvs/ansible/bin/ansible",
+        "  python version = 3.12.3 (main, Nov 25 2026, 18:13:16) [GCC 13.3.0] (/home/ubuntu/.venvs/ansible/bin/python3)",
+        "  jinja version = 3.1.6",
+        "  libyaml = True"
+    ]
+}
+
+TASK [setup_controller : Ensure controller SSH directory exists] ***************
+ok: [cis-controller]
+
+TASK [setup_controller : Generate dedicated controller SSH key] ****************
+ok: [cis-controller]
+
+TASK [setup_controller : Read controller public key] ***************************
+ok: [cis-controller]
+
+TASK [setup_controller : Authorize controller SSH key on victim] ***************
+ok: [cis-controller -> cis-victim({{ lookup('env', 'VICTIM_PUBLIC_IP') | default('54.197.92.251', true) }})] => (item=cis-victim)
+
+TASK [setup_controller : Read victim SSH host public key] **********************
+ok: [cis-controller -> cis-victim({{ lookup('env', 'VICTIM_PUBLIC_IP') | default('54.197.92.251', true) }})]
+
+TASK [setup_controller : Register victim in controller known_hosts] ************
+ok: [cis-controller]
+
+TASK [setup_controller : Verify SSH from controller to victim] *****************
+ok: [cis-controller]
+
+TASK [setup_controller : Display controller SSH test result] *******************
+ok: [cis-controller] => {
+    "msg": "ip-172-31-37-96"
+}
+
+TASK [setup_controller : Create temporary source archive on local machine] *****
+changed: [cis-controller -> localhost]
+
+TASK [setup_controller : Package CIS source code] ******************************
+changed: [cis-controller -> localhost]
+
+TASK [setup_controller : Deploy CIS source code to controller] *****************
+changed: [cis-controller]
+
+TASK [setup_controller : Create controller reports directory] ******************
+changed: [cis-controller]
+
+TASK [setup_controller : Remove temporary source archive] **********************
+changed: [cis-controller -> localhost]
+
+TASK [setup_controller : Create controller inventory directory] ****************
+changed: [cis-controller]
+
+TASK [setup_controller : Generate controller private inventory] ****************
+changed: [cis-controller]
+
+TASK [setup_controller : Generate controller Ansible configuration] ************
+changed: [cis-controller]
+
+TASK [setup_controller : Test Ansible connectivity from controller] ************
+ok: [cis-controller]
+
+TASK [setup_controller : Display controller ping result] ***********************
+ok: [cis-controller] => {
+    "msg": [
+        "cis-victim | SUCCESS => {",
+        "    \"changed\": false,",
+        "    \"ping\": \"pong\"",
+        "}"
+    ]
+}
+
+TASK [setup_controller : Verify controller privilege escalation] ***************
+ok: [cis-controller]
+
+TASK [setup_controller : Display controller sudo result] ***********************
+ok: [cis-controller] => {
+    "msg": [
+        "cis-victim | CHANGED | rc=0 >>",
+        "root"
+    ]
+}
+
+TASK [setup_controller : Validate controller root access to victim] ************
+ok: [cis-controller] => {
+    "changed": false,
+    "msg": "Controller can manage Victim with root privileges."
+}
+
+PLAY [Verify CIS Benchmark infrastructure] *************************************
+
+TASK [Verify Ansible connectivity] *********************************************
+ok: [cis-controller]
+ok: [cis-victim]
+
+TASK [Verify privilege escalation] *********************************************
+ok: [cis-controller]
+ok: [cis-victim]
+
+TASK [Validate root access] ****************************************************
+ok: [cis-victim] => {
+    "changed": false,
+    "msg": "Infrastructure is ready."
+}
+ok: [cis-controller] => {
+    "changed": false,
+    "msg": "Infrastructure is ready."
+}
+
+PLAY RECAP *********************************************************************
+cis-controller             : ok=32   changed=8    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+cis-victim                 : ok=9    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+localhost                  : ok=14   changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+
