@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="546" viewBox="0 0 680 546" font-family="Segoe UI, Arial, sans-serif">
+<title>Đường đi của ứng dụng và log trong đồ án NT542</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<style>
+.th{font-size:14px;font-weight:600}
+.ts{font-size:12px}
+.arr{stroke:#5F5E5A;stroke-width:1.5;fill:none}
+.box{fill:#FFFFFF;stroke:#B4B2A9;stroke-width:0.8}
+.box-t{fill:#2C2C2A}.box-s{fill:#5F5E5A}
+.lbl{fill:#5F5E5A}
+</style>
+</defs>
+<rect x="0" y="0" width="680" height="546" fill="#FFFFFF"/>
+
+<rect x="20" y="30" width="250" height="316" rx="12" fill="#FAECE7" stroke="#993C1D" stroke-width="0.8"/>
+<text class="th" x="145" y="52" text-anchor="middle" dominant-baseline="central" fill="#712B13">EC2 Victim</text>
+<text class="ts" x="145" y="70" text-anchor="middle" dominant-baseline="central" fill="#993C1D">172.31.37.96</text>
+<rect class="box" x="35" y="90" width="220" height="56" rx="6"/>
+<text class="th box-t" x="145" y="108" text-anchor="middle" dominant-baseline="central">Container cis-nginx</text>
+<text class="ts box-s" x="145" y="128" text-anchor="middle" dominant-baseline="central">network host, 127.0.0.1:8080</text>
+<line class="arr" x1="145" y1="148" x2="145" y2="178" marker-end="url(#arrow)"/>
+<rect class="box" x="35" y="180" width="220" height="56" rx="6"/>
+<text class="th box-t" x="145" y="198" text-anchor="middle" dominant-baseline="central">journald</text>
+<text class="ts box-s" x="145" y="218" text-anchor="middle" dominant-baseline="central">tag cis-nginx</text>
+<line class="arr" x1="145" y1="238" x2="145" y2="268" marker-end="url(#arrow)"/>
+<rect class="box" x="35" y="270" width="220" height="56" rx="6"/>
+<text class="th box-t" x="145" y="288" text-anchor="middle" dominant-baseline="central">rsyslog omfwd</text>
+<text class="ts box-s" x="145" y="308" text-anchor="middle" dominant-baseline="central">driver gtls, mode x509/name</text>
+
+<text class="ts lbl" x="340" y="270" text-anchor="middle">Syslog qua TLS</text>
+<text class="ts lbl" x="340" y="286" text-anchor="middle">TCP 6514</text>
+<text class="ts lbl" x="340" y="318" text-anchor="middle">chứng chỉ do</text>
+<text class="ts lbl" x="340" y="334" text-anchor="middle">setup_pki cấp</text>
+
+<rect x="410" y="210" width="250" height="316" rx="12" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text class="th" x="535" y="230" text-anchor="middle" dominant-baseline="central" fill="#3C3489">EC2 Controller</text>
+<text class="ts" x="535" y="248" text-anchor="middle" dominant-baseline="central" fill="#534AB7">172.31.43.54</text>
+<rect class="box" x="425" y="270" width="220" height="56" rx="6"/>
+<text class="th box-t" x="535" y="288" text-anchor="middle" dominant-baseline="central">rsyslog imtcp :6514</text>
+<text class="ts box-s" x="535" y="308" text-anchor="middle" dominant-baseline="central">driver gtls, mode x509/name</text>
+<line class="arr" x1="535" y1="328" x2="535" y2="358" marker-end="url(#arrow)"/>
+<rect class="box" x="425" y="360" width="220" height="56" rx="6"/>
+<text class="th box-t" x="535" y="378" text-anchor="middle" dominant-baseline="central">ruleset</text>
+<text class="ts box-s" x="535" y="398" text-anchor="middle" dominant-baseline="central">cis_remote_logging</text>
+<line class="arr" x1="535" y1="418" x2="535" y2="448" marker-end="url(#arrow)"/>
+<rect class="box" x="425" y="450" width="220" height="56" rx="6"/>
+<text class="th box-t" x="535" y="468" text-anchor="middle" dominant-baseline="central">omfile</text>
+<text class="ts box-s" x="535" y="488" text-anchor="middle" dominant-baseline="central">/var/log/cis-remote/nginx.log</text>
+<line class="arr" x1="257" y1="298" x2="421" y2="298" marker-end="url(#arrow)"/>
+</svg>

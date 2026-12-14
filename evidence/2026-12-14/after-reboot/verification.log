@@ -1,0 +1,183 @@
+[PASS] Controller and Victim validated
+[TARGET] cis-victim (172.31.37.96)
+[ACTION] verify_application
+
+PLAY [Verify CIS Benchmark Application] ****************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [cis-victim]
+
+TASK [Normalize verification mode settings] ************************************
+ok: [cis-victim]
+
+TASK [Validate verification target and parameters] *****************************
+ok: [cis-victim] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Verify fresh SSH and sudo access] ****************************************
+ok: [cis-victim -> localhost]
+
+TASK [Verify SSH source address] ***********************************************
+ok: [cis-victim] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Collect victim resource and IP forwarding telemetry] *********************
+ok: [cis-victim]
+
+TASK [Parse victim host telemetry] *********************************************
+ok: [cis-victim]
+
+TASK [Enforce disabled IP forwarding when requested] ***************************
+skipping: [cis-victim]
+
+TASK [Verify Docker and rsyslog services on Victim] ****************************
+ok: [cis-victim] => (item=docker)
+ok: [cis-victim] => (item=rsyslog)
+
+TASK [Inspect Nginx container] *************************************************
+ok: [cis-victim]
+
+TASK [Extract container information] *******************************************
+ok: [cis-victim]
+
+TASK [Validate container runtime] **********************************************
+ok: [cis-victim] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Verify Nginx listens on configured loopback endpoint] ********************
+ok: [cis-victim]
+
+TASK [Verify internet access from container] ***********************************
+ok: [cis-victim]
+
+TASK [Generate unique verification marker] *************************************
+ok: [cis-victim]
+
+TASK [Verify Nginx HTTP response and expected content] *************************
+ok: [cis-victim]
+
+TASK [Validate Nginx HTTP response body] ***************************************
+ok: [cis-victim] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Verify Nginx log in journald] ********************************************
+ok: [cis-victim]
+
+TASK [Verify mutual TLS connection to receiver] ********************************
+ok: [cis-victim]
+
+TASK [Verify Controller holds the configured TLS receiver IP] ******************
+ok: [cis-victim -> localhost]
+
+TASK [Verify rsyslog receiver service is active on Controller] *****************
+ok: [cis-victim -> localhost]
+
+TASK [Verify fresh log received on Controller] *********************************
+ok: [cis-victim -> localhost]
+
+TASK [Detect optional WordPress and MariaDB demo containers] *******************
+ok: [cis-victim] => (item=cis-mariadb)
+ok: [cis-victim] => (item=cis-wordpress)
+
+TASK [Record optional demo stack presence] *************************************
+ok: [cis-victim]
+
+TASK [Determine whether to run WordPress and MariaDB verification] *************
+ok: [cis-victim]
+
+TASK [Ensure both MariaDB and WordPress containers exist] **********************
+skipping: [cis-victim]
+
+TASK [Inspect MariaDB and WordPress containers] ********************************
+skipping: [cis-victim] => (item=cis-mariadb) 
+skipping: [cis-victim] => (item=cis-wordpress) 
+skipping: [cis-victim]
+
+TASK [Extract MariaDB and WordPress container metadata] ************************
+skipping: [cis-victim]
+
+TASK [Validate MariaDB and WordPress runtime, volumes, and secret hygiene] *****
+skipping: [cis-victim]
+
+TASK [Verify MariaDB and WordPress listen on loopback only] ********************
+skipping: [cis-victim]
+
+TASK [Query MariaDB persisted marker over loopback TCP] ************************
+skipping: [cis-victim]
+
+TASK [Validate MariaDB persisted marker value] *********************************
+skipping: [cis-victim]
+
+TASK [Generate unique WordPress verification marker] ***************************
+skipping: [cis-victim]
+
+TASK [Verify WordPress DB health endpoint] *************************************
+skipping: [cis-victim]
+
+TASK [Parse and validate WordPress DB health JSON] *****************************
+skipping: [cis-victim]
+
+TASK [Assert WordPress health endpoint reports real DB connectivity] ***********
+skipping: [cis-victim]
+
+TASK [Verify WordPress HTTP endpoint] ******************************************
+skipping: [cis-victim]
+
+TASK [Validate WordPress HTTP response content] ********************************
+skipping: [cis-victim]
+
+TASK [Verify WordPress log marker in journald] *********************************
+skipping: [cis-victim]
+
+TASK [Restart MariaDB and WordPress containers without touching volumes] *******
+skipping: [cis-victim] => (item=cis-mariadb) 
+skipping: [cis-victim] => (item=cis-wordpress) 
+skipping: [cis-victim]
+
+TASK [Wait for MariaDB loopback connectivity after restart] ********************
+skipping: [cis-victim]
+
+TASK [Verify WordPress DB health after restart] ********************************
+skipping: [cis-victim]
+
+TASK [Validate persisted DB marker survives container restart] *****************
+skipping: [cis-victim]
+
+TASK [Verify WordPress HTTP endpoint after restart] ****************************
+skipping: [cis-victim]
+
+TASK [Validate WordPress HTTP body after restart] ******************************
+skipping: [cis-victim]
+
+TASK [Re-collect victim resource telemetry after restart] **********************
+skipping: [cis-victim]
+
+TASK [Display application verification result] *********************************
+ok: [cis-victim] => {
+    "msg": [
+        "SSH and sudo: PASS",
+        "IP forwarding (net.ipv4.ip_forward): 0",
+        "Host RAM total/available: 1905 / 1471 MiB",
+        "Host disk free (/var/lib/docker): 16005 MiB",
+        "Docker & rsyslog services: PASS",
+        "Nginx HTTP (http://127.0.0.1:8080/): 200 - PASS",
+        "Container internet: PASS",
+        "Nginx journald logging: PASS (marker=cis-verify-14c4a9fbd3384a2eae383518c70e6b21)",
+        "Mutual TLS handshake: PASS",
+        "Remote logging on receiver (/var/log/cis-remote/nginx.log): PASS",
+        "WordPress+MariaDB demo stack: SKIPPED (not deployed)",
+        "Demo stack restart persistence: SKIPPED"
+    ]
+}
+
+PLAY RECAP *********************************************************************
+cis-victim                 : ok=25   changed=0    unreachable=0    failed=0    skipped=22   rescued=0    ignored=0   
+
