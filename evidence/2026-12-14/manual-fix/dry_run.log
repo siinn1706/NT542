@@ -1,0 +1,36 @@
+
+PLAY [Apply host changes for manual controls 1.1.1.11 and 6.1.1.1.5] ***********
+
+TASK [Require explicit approval, one target and known rules] *******************
+ok: [cis-victim] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Create a private working directory] **************************************
+changed: [cis-victim]
+
+TASK [Copy 1.1.1.11 collector and remediation] *********************************
+changed: [cis-victim] => (item=audit)
+changed: [cis-victim] => (item=remediation)
+
+TASK [Disable unused filesystem modules (1.1.1.11)] ****************************
+ok: [cis-victim]
+
+TASK [Configure journald rotation (6.1.1.1.5)] *********************************
+ok: [cis-victim]
+
+TASK [Show results] ************************************************************
+ok: [cis-victim] => {
+    "msg": [
+        "1.1.1.11: DRY_RUN: would disable 61 module(s) in /etc/modprobe.d/60-cis-unused-fs.conf: 9p adfs affs befs bfs blocklayoutdriver btrfs cachefiles ceph cifs cifs_md4 coda cuse dlm efs erofs exfat f2fs gfs2 grace hpfs jfs kafs ksmbd lockd minix netfs nfs nfs_acl nfs_layout_flexfiles nfs_layout_nfsv41_files nfsd nfsv2 nfsv3 nfsv4 nilfs2 ntfs3 ocfs2 ocfs2_dlm ocfs2_dlmfs ocfs2_nodemanager ocfs2_stack_o2cb ocfs2_stack_user ocfs2_stackglue omfs orangefs pstore_blk pstore_zone qnx4 qnx6 quota_tree quota_v1 quota_v2 ramoops romfs ubifs ufs vboxsf virtiofs xfs zonefs",
+        "6.1.1.1.5: DRY_RUN: would write /etc/systemd/journald.conf.d/60-cis-rotation.conf (current: SystemMaxUse=unset SystemKeepFree=unset RuntimeMaxUse=unset RuntimeKeepFree=unset MaxFileSec=unset)"
+    ]
+}
+
+TASK [Remove working directory] ************************************************
+changed: [cis-victim]
+
+PLAY RECAP *********************************************************************
+cis-victim                 : ok=7    changed=3    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+

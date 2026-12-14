@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="510" viewBox="0 0 680 510" font-family="Segoe UI, Arial, sans-serif">
+<title>Kiến trúc hệ thống đồ án CIS Benchmark NT542</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<style>
+.th{font-size:14px;font-weight:600}
+.ts{font-size:12px}
+.arr{stroke:#5F5E5A;stroke-width:1.5;fill:none}
+.box{fill:#FFFFFF;stroke:#B4B2A9;stroke-width:0.8}
+.box-t{fill:#2C2C2A}.box-s{fill:#5F5E5A}
+.lbl{fill:#5F5E5A}
+</style>
+</defs>
+<rect x="0" y="0" width="680" height="510" fill="#FFFFFF"/>
+
+<rect x="50" y="30" width="340" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text class="th" x="220" y="48" text-anchor="middle" dominant-baseline="central" fill="#085041">Máy Local (WSL Ubuntu)</text>
+<text class="ts" x="220" y="68" text-anchor="middle" dominant-baseline="central" fill="#0F6E56">Ansible, AWS CLI, Git, khóa SSH</text>
+
+<rect class="box" x="470" y="30" width="160" height="56" rx="8"/>
+<text class="th box-t" x="550" y="48" text-anchor="middle" dominant-baseline="central">GitHub</text>
+<text class="ts box-s" x="550" y="68" text-anchor="middle" dominant-baseline="central">siinn1706/NT542</text>
+
+<line class="arr" x1="468" y1="58" x2="394" y2="58" marker-end="url(#arrow)"/>
+<text class="ts lbl" x="430" y="48" text-anchor="middle">git clone</text>
+
+<rect x="30" y="128" width="620" height="362" rx="16" fill="none" stroke="#888780" stroke-width="1" stroke-dasharray="5 4"/>
+
+<line class="arr" x1="170" y1="88" x2="170" y2="186" marker-end="url(#arrow)"/>
+<text class="ts lbl" x="180" y="112">SSH · IP public</text>
+<line class="arr" x1="340" y1="88" x2="340" y2="126" marker-end="url(#arrow)"/>
+<text class="ts lbl" x="350" y="112">AWS API · provision.yml</text>
+
+<rect x="50" y="190" width="240" height="242" rx="12" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text class="th" x="170" y="210" text-anchor="middle" dominant-baseline="central" fill="#3C3489">EC2 Controller</text>
+<text class="ts" x="170" y="228" text-anchor="middle" dominant-baseline="central" fill="#534AB7">172.31.43.54</text>
+<rect class="box" x="65" y="248" width="210" height="50" rx="6"/>
+<text class="th box-t" x="170" y="264" text-anchor="middle" dominant-baseline="central">Ansible + cis_report</text>
+<text class="ts box-s" x="170" y="284" text-anchor="middle" dominant-baseline="central">audit, remediate, re-audit</text>
+<rect class="box" x="65" y="306" width="210" height="50" rx="6"/>
+<text class="th box-t" x="170" y="322" text-anchor="middle" dominant-baseline="central">rsyslog nhận log</text>
+<text class="ts box-s" x="170" y="342" text-anchor="middle" dominant-baseline="central">TLS, cổng TCP 6514</text>
+<rect class="box" x="65" y="364" width="210" height="50" rx="6"/>
+<text class="th box-t" x="170" y="380" text-anchor="middle" dominant-baseline="central">PKI (setup_pki)</text>
+<text class="ts box-s" x="170" y="400" text-anchor="middle" dominant-baseline="central">CA, chứng chỉ server, victim</text>
+
+<rect x="390" y="190" width="240" height="242" rx="12" fill="#FAECE7" stroke="#993C1D" stroke-width="0.8"/>
+<text class="th" x="510" y="210" text-anchor="middle" dominant-baseline="central" fill="#712B13">EC2 Victim</text>
+<text class="ts" x="510" y="228" text-anchor="middle" dominant-baseline="central" fill="#993C1D">172.31.37.96 · Ubuntu 24.04</text>
+<rect class="box" x="405" y="248" width="210" height="50" rx="6"/>
+<text class="th box-t" x="510" y="264" text-anchor="middle" dominant-baseline="central">28 khuyến nghị CIS</text>
+<text class="ts box-s" x="510" y="284" text-anchor="middle" dominant-baseline="central">role member1 đến member4</text>
+<rect class="box" x="405" y="306" width="210" height="50" rx="6"/>
+<text class="th box-t" x="510" y="322" text-anchor="middle" dominant-baseline="central">Ứng dụng demo</text>
+<text class="ts box-s" x="510" y="342" text-anchor="middle" dominant-baseline="central">Docker: Nginx, 127.0.0.1:8080</text>
+<rect class="box" x="405" y="364" width="210" height="50" rx="6"/>
+<text class="th box-t" x="510" y="380" text-anchor="middle" dominant-baseline="central">vulnmon (Rust)</text>
+<text class="ts box-s" x="510" y="400" text-anchor="middle" dominant-baseline="central">17 lỗi cố ý, chỉ cài khi demo</text>
+
+<line class="arr" x1="292" y1="273" x2="386" y2="273" marker-end="url(#arrow)"/>
+<text class="ts lbl" x="340" y="262" text-anchor="middle">SSH :22</text>
+<line class="arr" x1="388" y1="331" x2="294" y2="331" marker-end="url(#arrow)"/>
+<text class="ts lbl" x="340" y="320" text-anchor="middle">TLS :6514</text>
+
+<text class="th box-t" x="340" y="456" text-anchor="middle" dominant-baseline="central">AWS Learner Lab · us-east-1 · VPC 172.31.0.0/16</text>
+<text class="ts box-s" x="340" y="474" text-anchor="middle" dominant-baseline="central">Security group cis-benchmark-sg · 2 EC2 t3.small, 20 GiB gp3</text>
+</svg>
