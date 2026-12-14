@@ -1,9 +1,0 @@
----
-- name: Check CIS 1.5.7
-  ansible.builtin.include_tasks:
-    file: 1.5.7_check.yml
-
-- name: Report CIS 1.5.7
-  ansible.builtin.include_role:
-    name: common
-    tasks_from: report

@@ -25,6 +25,7 @@ Tự động hóa Audit, Remediation và Re-audit theo **CIS Ubuntu Linux 24.04 
 - [14. Kết quả kiểm thử](#14-kết-quả-kiểm-thử)
 - [15. Khôi phục phiên AWS](#15-khôi-phục-phiên-aws)
 - [16. Troubleshooting](#16-troubleshooting)
+- [17. Khôi phục SSH thủ công](#17-khôi-phục-ssh-thủ-công)
 
 ## 1. Phạm vi
 
@@ -44,7 +45,7 @@ Tự động hóa Audit, Remediation và Re-audit theo **CIS Ubuntu Linux 24.04 
 | Member 3 | File / Account | 5.4.3.1, 5.4.3.2, 7.1.1, 7.1.2, 7.1.3 | 7.1.13, 1.1.1.11 |
 | Member 4 | Logging | 6.1.1.1.1, 6.1.2.1, 6.1.2.2, 6.1.2.8, 6.1.2.9 | 6.1.1.1.4, 6.1.1.1.5 |
 
-Xem [controls.csv](controls.csv) để đối chiếu 20 mục L1 và 8 mục L2 theo phân công môn học. Mỗi nhóm có 5 mục tự động và 2 mục thủ công. Các mục ngoài danh sách chỉ chạy đích danh, chẳng hạn `CIS_RULE=1.5.7 cis-audit member1`.
+Xem [controls.csv](controls.csv) để đối chiếu 20 mục L1 và 8 mục L2 theo phân công môn học. Mỗi nhóm có 5 mục tự động và 2 mục thủ công.
 
 ## 2. Kiến trúc
 
@@ -117,8 +118,13 @@ cis-benchmark-unified/
 │   ├── bootstrap.sh
 │   ├── cis_commands.sh
 │   ├── cis_controller_commands.sh
+│   ├── dashboard.py
+│   ├── demo-setup.sh
+│   ├── demo-verify.sh
 │   ├── init_manual_results.py
+│   ├── manual.py
 │   └── network_info.sh
+├── tests/
 └── reports/
 ```
 
@@ -157,7 +163,7 @@ sudo apt install -y python3 python3-pip python3-venv git openssh-client curl ca-
 
 Cài AWS CLI theo hướng dẫn chính thức nếu máy quản lý AWS chưa có: <https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html>.
 
-Sau khi repo được tạo và cấp quyền, clone vào filesystem Linux (thay `REPOSITORY_URL` bằng URL thật):
+Sau khi repo được tạo và cấp quyền, clone vào filesystem Linux:
 
 ```bash
 mkdir -p ~/projects
@@ -610,19 +616,11 @@ Trước khi End Lab, thông báo cả nhóm, lưu log và source. Không Termin
 | `Total: 0` hoặc có ERROR | Kiểm tra inventory, role selection, callback, task registration và log. Không coi exit code 0 là đủ. |
 | Terminal ở trình phân trang | Nhấn `q`, hoặc dùng `PAGER=cat`. |
 
-### Tài liệu tham khảo
-
-- CIS Benchmark: <https://www.cisecurity.org/cis-benchmarks> (sử dụng đúng bản Ubuntu 24.04 LTS v2.0.0 của đồ án).
-- Ansible: <https://docs.ansible.com/>
-- AWS CLI: <https://docs.aws.amazon.com/cli/>
-- Docker: <https://docs.docker.com/>
-- Rsyslog: <https://www.rsyslog.com/doc/>
-
-## 17. Manual SSH Recovery
+## 17. Khôi phục SSH thủ công
 
 ### 17.1. Phạm vi áp dụng
 
-Sử dụng khi:
+Chỉ dùng khi helper ở mục 15 không khôi phục được. Kiến trúc kết nối giữ như mục 2: Local chỉ SSH vào Controller qua public IP, Controller SSH vào Victim qua private IP. Sử dụng khi:
 
 - Public IP của máy Local thay đổi.
 - SSH đến EC2 Controller bị timeout.
@@ -630,24 +628,13 @@ Sử dụng khi:
 - Controller chưa được thiết lập hoặc chưa nhận source code.
 - Controller không thể kết nối Victim qua Private IP.
 
-Kiến trúc kết nối:
-
-Local WSL -- SSH/Public IP --> Controller
-Controller -- SSH/Private IP --> Victim
-
-Không yêu cầu Jump Host.
-Không yêu cầu Local WSL kết nối trực tiếp Victim.
-
 ### 17.2. Kiểm tra AWS Credentials
+
+Kiểm tra credentials như mục 6.1, sau đó lấy instance ID và IP của các máy đang chạy:
 
 Thực hiện trên Local WSL:
 
 ```bash
-unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
-unset AWS_SESSION_TOKEN AWS_SECURITY_TOKEN
-
-aws sts get-caller-identity
-
 aws ec2 describe-instances \
     --region us-east-1 \
     --filters Name=instance-state-name,Values=running \
@@ -655,23 +642,12 @@ aws ec2 describe-instances \
     --output table
 ```
 
-Nếu credentials hết hạn, cập nhật ~/.aws/credentials
-bằng credentials mới từ AWS Academy Learner Lab.
-
 Xác minh đúng Project, Instance ID và địa chỉ IP
 trước khi tiếp tục.
 
 ### 17.3. Khôi phục Public IP và Security Group
 
-Ưu tiên sử dụng helper:
-
-```bash
-source scripts/cis_commands.sh
-cis-refresh
-cis-connect
-```
-
-Nếu helper không hoạt động, kiểm tra thủ công:
+Khi `cis-refresh` (mục 7.2) không hoạt động, lấy public IP hiện tại:
 
 ```bash
 export MY_PUBLIC_IP=$(curl -4fsS --max-time 10 https://api.ipify.org)
@@ -927,28 +903,18 @@ Kết quả kỳ vọng:
 
 ```bash
 source scripts/cis_controller_commands.sh
-
 export CIS_TARGET="$VICTIM_NAME"
 export CIS_TARGET_IP="$VICTIM_PRIVATE_IP"
 ```
 
-Nếu hệ thống đã hoàn thành Setup nhưng chưa Remediation:
-
-```bash
-cis-verify initial
-```
-
-Nếu hệ thống đã hoàn thành Remediation:
-
-```bash
-cis-verify final
-```
-
-Tiếp tục từ checkpoint gần nhất.
-
-Không chạy lại Provision, Setup hoặc Destroy chỉ vì
-mất kết nối SSH hoặc hết phiên AWS Academy.
-
-Các thao tác khôi phục thủ công phải được ghi nhận
+Chạy `cis-verify initial` nếu Victim chưa Remediation, `cis-verify final` nếu đã Remediation, rồi tiếp tục từ checkpoint gần nhất như bước 5 mục 15. Các thao tác khôi phục thủ công phải được ghi nhận
 riêng trong báo cáo, không được mô tả là các task
 Provision đã tự động thực hiện thành công.
+
+### Tài liệu tham khảo
+
+- CIS Benchmark: <https://www.cisecurity.org/cis-benchmarks> (sử dụng đúng bản Ubuntu 24.04 LTS v2.0.0 của đồ án).
+- Ansible: <https://docs.ansible.com/>
+- AWS CLI: <https://docs.aws.amazon.com/cli/>
+- Docker: <https://docs.docker.com/>
+- Rsyslog: <https://www.rsyslog.com/doc/>

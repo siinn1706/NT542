@@ -24,9 +24,7 @@ CONTROLS_CSV = REPO_ROOT / "controls.csv"
 FALLBACK_CSV = REPO_ROOT.parent / "Thống kê nội dung CIS(Phân công 24.csv"
 
 DEFAULT_IDS = ["1.1.1.1", "1.1.1.2", "1.1.1.3", "1.2.1.4", "1.5.2"]
-EXTRA_IDS = ["1.1.2.2.4", "1.2.1.2", "1.5.7"]
 MANUAL_IDS = ["1.2.2.1", "6.2.3.30"]
-ALL_MANAGED_IDS = DEFAULT_IDS + EXTRA_IDS
 
 KERNEL_MODULES = [
     ("1.1.1.1", "cramfs", "cramfs"),
@@ -86,7 +84,6 @@ class Member1StaticContractTests(unittest.TestCase):
         self.assertEqual(total_rows, 28)
         self.assertEqual(sorted(automated.keys()), sorted(DEFAULT_IDS))
         self.assertEqual(sorted(manual.keys()), sorted(MANUAL_IDS))
-        self.assertTrue(set(EXTRA_IDS).isdisjoint(set(DEFAULT_IDS)))
 
     def test_defaults_and_manual_template(self) -> None:
         defaults_path = MEMBER1_DIR / "defaults" / "main.yml"
@@ -95,7 +92,7 @@ class Member1StaticContractTests(unittest.TestCase):
         if yaml is not None:
             defaults_data = yaml.safe_load(defaults_path.read_text(encoding="utf-8"))
             self.assertEqual(defaults_data["member1_default_rules"], DEFAULT_IDS)
-            self.assertEqual(defaults_data["member1_extra_rules"], EXTRA_IDS)
+            self.assertNotIn("member1_extra_rules", defaults_data)
             self.assertEqual(defaults_data["member1_manual_rules"], MANUAL_IDS)
 
             manual_data = yaml.safe_load(manual_path.read_text(encoding="utf-8"))
@@ -105,10 +102,10 @@ class Member1StaticContractTests(unittest.TestCase):
             )
         else:
             defaults_text = defaults_path.read_text(encoding="utf-8")
-            for rule_id in DEFAULT_IDS + EXTRA_IDS + MANUAL_IDS:
+            for rule_id in DEFAULT_IDS + MANUAL_IDS:
                 self.assertIn(f'"{rule_id}"', defaults_text)
 
-    def test_audit_and_remediation_selection_excludes_extra_rules_from_default(self) -> None:
+    def test_audit_and_remediation_select_assigned_rules(self) -> None:
         audit_text = (MEMBER1_DIR / "tasks" / "audit.yml").read_text(encoding="utf-8")
         rem_text = (MEMBER1_DIR / "tasks" / "remediation.yml").read_text(encoding="utf-8")
 
@@ -116,10 +113,6 @@ class Member1StaticContractTests(unittest.TestCase):
             for rule_id in DEFAULT_IDS:
                 self.assertIn(f"rules/{rule_id}_{suffix}.yml", text)
                 self.assertIn(f"in ['all', '{rule_id}']", text)
-            for rule_id in EXTRA_IDS:
-                self.assertIn(f"rules/{rule_id}_{suffix}.yml", text)
-                self.assertIn(f"== '{rule_id}'", text)
-                self.assertNotIn(f"in ['all', '{rule_id}']", text)
 
         self.assertIn("tasks_from: manual", audit_text)
         self.assertIn("== 'all'", audit_text)

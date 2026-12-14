@@ -21,7 +21,7 @@ import cis_report  # noqa: E402
 
 
 EXPECTED_REMEDIATION_RULES = {
-    "member1": ["1.1.1.1", "1.1.2.2.4", "1.2.1.2", "1.2.1.4", "1.5.7"],
+    "member1": ["1.1.1.1", "1.1.1.2", "1.1.1.3", "1.2.1.4", "1.5.2"],
     "member2": ["3.3.1.1", "3.3.1.2", "3.3.1.3", "4.1.4", "5.1.24"],
     "member3": ["5.4.3.1", "5.4.3.2", "7.1.1", "7.1.2", "7.1.3"],
     "member4": ["6.1.1.1.1", "6.1.2.1", "6.1.2.2", "6.1.2.8", "6.1.2.9"],
@@ -122,12 +122,6 @@ class StaticContractTests(unittest.TestCase):
         self.assertEqual(total_checked, 20)
 
     def test_special_rule_hooks_preserved(self) -> None:
-        for rule_id in ("1.1.2.2.4", "1.5.7"):
-            txt = (
-                REPO_ROOT / "roles" / "member1" / "tasks" / "rules" / f"{rule_id}_remediation.yml"
-            ).read_text(encoding="utf-8")
-            self.assertIn("CIS_ALLOW_APPARMOR_REMEDIATION", txt)
-
         txt_414 = (
             REPO_ROOT / "roles" / "member2" / "tasks" / "rules" / "4.1.4_remediation.yml"
         ).read_text(encoding="utf-8")
