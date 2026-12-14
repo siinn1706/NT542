@@ -12,9 +12,10 @@
     cis_rule_name: "Ensure access to /etc/apt/trusted.gpg.d directory is configured"
     cis_rule_type: "Automated"
     cis_rule_status: "{{ gpg_dir_status }}"
+    cis_rule_reason: "{{ gpg_dir_errors | join('; ') if gpg_dir_status == 'ERROR' else '' }}"
 
     cis_rule_actual: >-
       Mode={{ gpg_dir_mode }}, UID={{ gpg_dir_uid }}, GID={{ gpg_dir_gid }}
 
-    cis_rule_expected: "Mode=755 or more restrictive, UID=0, GID=0"
-    cis_rule_default: "Mode=755, UID=0, GID=0"
+    cis_rule_expected: "Mode=0755 or more restrictive, UID=0, GID=0"
+    cis_rule_default: "Mode=0755, UID=0, GID=0"

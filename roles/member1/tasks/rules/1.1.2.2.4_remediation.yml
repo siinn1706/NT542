@@ -1,25 +1,23 @@
 ---
-- name: Check CIS 1.1.2.2.4 before remediation
-  ansible.builtin.include_tasks:
-    file: 1.1.2.2.4_check.yml
-
-- name: Save initial status
-  ansible.builtin.set_fact:
-    cis_initial_status: "{{ cis_rule_status }}"
-
-- name: Display CIS remediation result
-  ansible.builtin.debug:
-    msg: "[SKIP] 1.1.2.2.4 Ensure noexec option set on /dev/shm partition"
-  when: cis_initial_status == 'PASS'
-
-- name: Display CIS remediation result
-  ansible.builtin.debug:
-    msg: "[ERROR] 1.1.2.2.4 Ensure noexec option set on /dev/shm partition"
-  when: cis_initial_status == 'ERROR'
-
-- name: Remediate CIS 1.1.2.2.4
-  when: cis_initial_status == 'FAIL'
+- name: "1.1.2.2.4 | Remediate CIS rule"
   block:
+    - name: "1.1.2.2.4 | Reset remediation state"
+      ansible.builtin.set_fact:
+        cis_rule_status: "ERROR"
+        cis_rule_actual: "N/A"
+        cis_initial_status: "ERROR"
+        cis_fix_result: {}
+        cis_rule_task_error: false
+        cis_rule_task_error_msg: ""
+
+    - name: Check CIS 1.1.2.2.4 before remediation
+      ansible.builtin.include_tasks:
+        file: 1.1.2.2.4_check.yml
+
+    - name: Save initial status
+      ansible.builtin.set_fact:
+        cis_initial_status: "{{ cis_rule_status | default('ERROR') }}"
+
     - name: Run remediation script
       ansible.builtin.script:
         cmd: "{{ role_path }}/files/remediation/1.1.2.2.4.sh"
@@ -30,22 +28,38 @@
              | default(false) | bool | ternary('true', 'false') }}
       register: cis_fix_result
       failed_when: false
-      changed_when: cis_fix_result.rc | default(-1) == 0
+      changed_when: (cis_fix_result.rc | default(-1) | int) == 0
+      when: cis_initial_status == 'FAIL'
 
     - name: Verify remediation result
       ansible.builtin.include_tasks:
         file: 1.1.2.2.4_check.yml
+      when: cis_initial_status == 'FAIL'
 
-    - name: Display CIS remediation result
-      ansible.builtin.debug:
-        msg: >-
-          [{{ 'FIXED'
-              if cis_fix_result.rc | default(-1) == 0
-              and cis_rule_status == 'PASS'
-              else 'ERROR'
-              if cis_rule_status == 'ERROR'
-              else 'FAILED' }}]
-          1.1.2.2.4 Ensure noexec option set on /dev/shm partition |
-          {{ cis_rule_actual }} |
-          {{ cis_fix_result.stdout | default('') | trim }}
-          {{ cis_fix_result.stderr | default('') | trim }}
+  rescue:
+    - name: "1.1.2.2.4 | Record unexpected remediation task error"
+      ansible.builtin.set_fact:
+        cis_rule_task_error: true
+        cis_rule_task_error_msg: >-
+          {{
+            (ansible_failed_result | default({})).msg
+            | default('Task failure in 1.1.2.2.4 remediation')
+          }}
+
+  always:
+    - name: Record CIS remediation result
+      ansible.builtin.include_role:
+        name: common
+        tasks_from: report_remediation
+      vars:
+        cis_remediation_rule_id: "1.1.2.2.4"
+        cis_remediation_rule_name: "Ensure noexec option set on /dev/shm partition"
+        cis_remediation_initial_status: "{{ cis_initial_status | default('ERROR') }}"
+        cis_remediation_final_status: "{{ cis_rule_status | default('ERROR') }}"
+        cis_remediation_fix_result: "{{ cis_fix_result | default({}) }}"
+        cis_remediation_task_error: "{{ cis_rule_task_error | default(false) }}"
+        cis_remediation_task_error_msg: "{{ cis_rule_task_error_msg | default('') }}"
+        cis_remediation_details: >-
+          | {{ cis_rule_actual | default('N/A') }}
+          | {{ (cis_fix_result | default({})).stdout | default('') | trim }}
+          {{ (cis_fix_result | default({})).stderr | default('') | trim }}

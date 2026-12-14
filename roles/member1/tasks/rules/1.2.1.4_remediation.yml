@@ -1,39 +1,60 @@
 ---
-- name: "1.2.1.4 | Check before remediation"
-  ansible.builtin.import_tasks:
-    file: 1.2.1.4_check.yml
+- name: "1.2.1.4 | Remediate CIS rule"
+  block:
+    - name: "1.2.1.4 | Reset remediation state"
+      ansible.builtin.set_fact:
+        gpg_dir_status: "ERROR"
+        gpg_dir_initial_status: "ERROR"
+        gpg_dir_fix: {}
+        cis_rule_task_error: false
+        cis_rule_task_error_msg: ""
 
-- name: "1.2.1.4 | Save initial status"
-  ansible.builtin.set_fact:
-    gpg_dir_initial_status: "{{ gpg_dir_status }}"
+    - name: "1.2.1.4 | Check before remediation"
+      ansible.builtin.include_tasks:
+        file: 1.2.1.4_check.yml
 
-- name: "1.2.1.4 | Execute remediation"
-  ansible.builtin.script:
-    cmd: "{{ role_path }}/files/remediation/1.2.1.4.sh"
-    executable: /bin/bash
-  register: gpg_dir_fix
-  failed_when: false
-  when: gpg_dir_initial_status == 'FAIL'
+    - name: "1.2.1.4 | Save initial status"
+      ansible.builtin.set_fact:
+        gpg_dir_initial_status: "{{ gpg_dir_status | default('ERROR') }}"
 
-- name: "1.2.1.4 | Verify after remediation"
-  ansible.builtin.include_tasks:
-    file: 1.2.1.4_check.yml
-  when: gpg_dir_initial_status == 'FAIL'
+    - name: "1.2.1.4 | Execute remediation"
+      ansible.builtin.script:
+        cmd: "{{ role_path }}/files/remediation/1.2.1.4.sh"
+        executable: /bin/bash
+      register: gpg_dir_fix
+      failed_when: false
+      changed_when: (gpg_dir_fix.rc | default(-1) | int) == 0
+      when: gpg_dir_initial_status == 'FAIL'
 
-- name: Display CIS remediation result
-  ansible.builtin.debug:
-    msg: >-
-      {{
-        '[SKIP]'
-        if gpg_dir_initial_status == 'PASS'
-        else '[ERROR]'
-        if (
-          gpg_dir_initial_status == 'ERROR'
-          or gpg_dir_fix.rc | default(-1) != 0
-          or gpg_dir_status == 'ERROR'
-        )
-        else '[FIXED]'
-        if gpg_dir_status == 'PASS'
-        else '[FAILED]'
-      }}
-      1.2.1.4 Ensure access to /etc/apt/trusted.gpg.d directory is configured
+    - name: "1.2.1.4 | Verify after remediation"
+      ansible.builtin.include_tasks:
+        file: 1.2.1.4_check.yml
+      when: gpg_dir_initial_status == 'FAIL'
+
+  rescue:
+    - name: "1.2.1.4 | Record unexpected remediation task error"
+      ansible.builtin.set_fact:
+        cis_rule_task_error: true
+        cis_rule_task_error_msg: >-
+          {{
+            (ansible_failed_result | default({})).msg
+            | default('Task failure in 1.2.1.4 remediation')
+          }}
+
+  always:
+    - name: "1.2.1.4 | Record CIS remediation result"
+      ansible.builtin.include_role:
+        name: common
+        tasks_from: report_remediation
+      vars:
+        cis_remediation_rule_id: "1.2.1.4"
+        cis_remediation_rule_name: "Ensure access to /etc/apt/trusted.gpg.d directory is configured"
+        cis_remediation_initial_status: "{{ gpg_dir_initial_status | default('ERROR') }}"
+        cis_remediation_final_status: "{{ gpg_dir_status | default('ERROR') }}"
+        cis_remediation_fix_result: "{{ gpg_dir_fix | default({}) }}"
+        cis_remediation_task_error: "{{ cis_rule_task_error | default(false) }}"
+        cis_remediation_task_error_msg: "{{ cis_rule_task_error_msg | default('') }}"
+        cis_remediation_details: >-
+          | Initial={{ gpg_dir_initial_status | default('ERROR') }}
+          | Final={{ gpg_dir_status | default('ERROR') }}
+          | RC={{ (gpg_dir_fix | default({})).rc | default('N/A') }}

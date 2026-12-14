@@ -1,0 +1,38 @@
+---
+cis_valid_members:
+  - member1
+  - member2
+  - member3
+  - member4
+
+cis_action: "audit"
+cis_rule: "all"
+cis_report_json: ""
+
+cis_expected_rules_per_member: 7
+cis_expected_automated_per_member: 5
+cis_expected_manual_per_member: 2
+
+cis_audit_valid_statuses:
+  - PASS
+  - FAIL
+  - ERROR
+
+cis_manual_valid_statuses:
+  - PASS
+  - FAIL
+  - ERROR
+  - PENDING
+
+cis_remediation_canonical_to_legacy:
+  ALREADY_COMPLIANT: SKIP
+  SKIPPED: SKIP
+  FIXED: FIXED
+  FAILED: FAILED
+  ERROR: ERROR
+
+cis_remediation_legacy_valid_statuses:
+  - SKIP
+  - FIXED
+  - FAILED
+  - ERROR

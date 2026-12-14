@@ -1,0 +1,191 @@
+<?php
+declare(strict_types=1);
+
+ini_set('display_errors', '0');
+mysqli_report(MYSQLI_REPORT_OFF);
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+
+function respond(int $statusCode, array $payload): void
+{
+    http_response_code($statusCode);
+    echo json_encode($payload, JSON_UNESCAPED_SLASHES) . "\n";
+    exit;
+}
+
+$dbHostRaw = getenv('WORDPRESS_DB_HOST') ?: '';
+$dbName = getenv('WORDPRESS_DB_NAME') ?: '';
+$dbUser = getenv('WORDPRESS_DB_USER') ?: '';
+$dbPassFile = getenv('WORDPRESS_DB_PASSWORD_FILE') ?: '';
+
+if ($dbHostRaw === '' || $dbName === '' || $dbUser === '' || $dbPassFile === '') {
+    respond(503, [
+        'status' => 'error',
+        'app' => 'wordpress',
+        'db_connected' => false,
+        'reason' => 'db_env_missing',
+    ]);
+}
+
+if (!is_readable($dbPassFile) || is_link($dbPassFile)) {
+    respond(503, [
+        'status' => 'error',
+        'app' => 'wordpress',
+        'db_connected' => false,
+        'reason' => 'db_secret_unreadable',
+    ]);
+}
+
+$passwordRaw = file_get_contents($dbPassFile);
+if ($passwordRaw === false) {
+    respond(503, [
+        'status' => 'error',
+        'app' => 'wordpress',
+        'db_connected' => false,
+        'reason' => 'db_secret_read_failed',
+    ]);
+}
+$dbPassword = rtrim($passwordRaw, "\r\n");
+if ($dbPassword === '') {
+    respond(503, [
+        'status' => 'error',
+        'app' => 'wordpress',
+        'db_connected' => false,
+        'reason' => 'db_secret_empty',
+    ]);
+}
+
+$hostParts = explode(':', $dbHostRaw, 2);
+$dbHost = $hostParts[0];
+$dbPort = 3306;
+if (isset($hostParts[1]) && $hostParts[1] !== '') {
+    if (!ctype_digit($hostParts[1])) {
+        respond(503, [
+            'status' => 'error',
+            'app' => 'wordpress',
+            'db_connected' => false,
+            'reason' => 'db_port_invalid',
+        ]);
+    }
+    $dbPort = (int) $hostParts[1];
+}
+
+$mysqli = mysqli_init();
+if ($mysqli === false) {
+    respond(503, [
+        'status' => 'error',
+        'app' => 'wordpress',
+        'db_connected' => false,
+        'reason' => 'mysqli_init_failed',
+    ]);
+}
+
+$mysqli->options(MYSQLI_OPT_CONNECT_TIMEOUT, 5);
+$connected = @$mysqli->real_connect($dbHost, $dbUser, $dbPassword, $dbName, $dbPort);
+if (!$connected) {
+    respond(503, [
+        'status' => 'error',
+        'app' => 'wordpress',
+        'db_connected' => false,
+        'reason' => 'db_connect_failed',
+    ]);
+}
+
+$metaRes = $mysqli->query('SELECT DATABASE() AS db_name, @@port AS db_port');
+if (!$metaRes) {
+    $mysqli->close();
+    respond(503, [
+        'status' => 'error',
+        'app' => 'wordpress',
+        'db_connected' => false,
+        'reason' => 'db_meta_query_failed',
+    ]);
+}
+$metaRow = $metaRes->fetch_assoc() ?: [];
+$metaRes->free();
+
+$tablesRes = $mysqli->query('SELECT COUNT(*) AS tables_count FROM information_schema.tables WHERE table_schema = DATABASE()');
+if (!$tablesRes) {
+    $mysqli->close();
+    respond(503, [
+        'status' => 'error',
+        'app' => 'wordpress',
+        'db_connected' => false,
+        'reason' => 'db_tables_query_failed',
+    ]);
+}
+$tablesRow = $tablesRes->fetch_assoc() ?: ['tables_count' => 0];
+$tablesRes->free();
+
+$markerPresent = false;
+$markerValue = null;
+$stateCheck = $mysqli->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'cis_demo_state' LIMIT 1");
+if (!$stateCheck) {
+    $mysqli->close();
+    respond(503, [
+        'status' => 'error',
+        'app' => 'wordpress',
+        'db_connected' => false,
+        'reason' => 'db_state_check_failed',
+    ]);
+}
+$hasStateTable = $stateCheck->num_rows > 0;
+$stateCheck->free();
+
+if ($hasStateTable) {
+    $stmt = $mysqli->prepare('SELECT marker_value FROM cis_demo_state WHERE marker_key = ? LIMIT 1');
+    if (!$stmt) {
+        $mysqli->close();
+        respond(503, [
+            'status' => 'error',
+            'app' => 'wordpress',
+            'db_connected' => false,
+            'reason' => 'db_marker_prepare_failed',
+        ]);
+    }
+    $markerKey = '{{ cis_demo_state_marker_key }}';
+    $stmt->bind_param('s', $markerKey);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        $mysqli->close();
+        respond(503, [
+            'status' => 'error',
+            'app' => 'wordpress',
+            'db_connected' => false,
+            'reason' => 'db_marker_exec_failed',
+        ]);
+    }
+    $stmt->bind_result($fetchedMarker);
+    if ($stmt->fetch() && $fetchedMarker !== null && $fetchedMarker !== '') {
+        $markerPresent = true;
+        $markerValue = (string) $fetchedMarker;
+    }
+    $stmt->close();
+}
+
+$wpInstalled = false;
+$wpOptionsTable = '{{ cis_demo_wordpress_table_prefix }}options';
+$wpStmt = $mysqli->prepare('SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1');
+if ($wpStmt) {
+    $wpStmt->bind_param('s', $wpOptionsTable);
+    if ($wpStmt->execute()) {
+        $wpStmt->store_result();
+        $wpInstalled = $wpStmt->num_rows > 0;
+    }
+    $wpStmt->close();
+}
+
+$mysqli->close();
+
+respond(200, [
+    'status' => 'ok',
+    'app' => 'wordpress',
+    'db_connected' => true,
+    'database' => (string) ($metaRow['db_name'] ?? $dbName),
+    'db_port' => (int) ($metaRow['db_port'] ?? $dbPort),
+    'tables_count' => (int) ($tablesRow['tables_count'] ?? 0),
+    'persisted_marker_present' => $markerPresent,
+    'persisted_marker' => $markerValue,
+    'wordpress_installed' => $wpInstalled,
+]);

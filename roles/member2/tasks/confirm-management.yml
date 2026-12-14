@@ -1,0 +1,48 @@
+---
+- name: Verify service continuity before releasing rollback
+  ansible.builtin.assert:
+    that:
+      - member4_tls_target is match('^[0-9.]+$')
+      - member4_tls_peer is match('^[a-zA-Z0-9.-]+$')
+      - management_unit in ['cis-4-1-4-rollback', 'cis-5-1-24-rollback']
+- name: Verify a fresh SSH session, sudo, DNS, HTTP and mutual TLS
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -S
+      - none
+      - -o
+      - BatchMode=yes
+      - -o
+      - ConnectTimeout=10
+      - -o
+      - StrictHostKeyChecking=yes
+      - -o
+      - IdentitiesOnly=yes
+      - -i
+      - "{{ hostvars[inventory_hostname].ansible_ssh_private_key_file | expanduser }}"
+      - -p
+      - "{{ member2_sshd_listen_port | string }}"
+      - "{{ hostvars[inventory_hostname].ansible_user }}@{{ hostvars[inventory_hostname].ansible_host }}"
+      - >-
+            sudo -n env
+            CIS_ROLLBACK_UNIT={{ management_unit | quote }}
+            CIS_EXPECTED_CONTROLLER_IP={{ member4_tls_target | quote }}
+            CIS_VERIFY_MODE={{ 'ufw' if management_unit == 'cis-4-1-4-rollback' else 'sshd' }}
+            CIS_SSHD_LISTEN_ADDRESS={{ hostvars[inventory_hostname].private_ip | quote }}
+            CIS_SSHD_LISTEN_PORT={{ member2_sshd_listen_port | int }}
+            CIS_VERIFY_RECEIVER_HOST={{ member4_tls_target | quote }}
+            CIS_VERIFY_RECEIVER_PORT={{ member4_tls_port | default(6514) | int }}
+            CIS_VERIFY_REQUIRE_TLS=true
+            CIS_VERIFY_TLS_PEER={{ member4_tls_peer | quote }}
+            bash -s
+    stdin: "{{ lookup('file', role_path ~ '/files/verify_and_cancel_rollback.sh') }}"
+  delegate_to: localhost
+  become: false
+  register: management_confirmation
+  failed_when: false
+  changed_when: management_confirmation.rc | default(-1) == 0
+- name: Restore immediately if the new management session failed
+  ansible.builtin.command: "systemctl start {{ management_unit }}.service"
+  when: management_confirmation.rc | default(-1) != 0
+  become: true

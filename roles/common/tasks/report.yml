@@ -2,29 +2,34 @@
 - name: Validate CIS rule result
   ansible.builtin.assert:
     that:
+      - cis_results is defined
       - cis_rule_id is defined
+      - (cis_rule_id | string | trim | length) > 0
       - cis_rule_name is defined
+      - (cis_rule_name | string | trim | length) > 0
       - cis_rule_type in ['Automated', 'Manual']
-      - cis_rule_status in ['PASS', 'FAIL', 'ERROR']
+      - cis_rule_status in (cis_audit_valid_statuses | default(['PASS', 'FAIL', 'ERROR']))
       - cis_rule_actual is defined
       - cis_rule_expected is defined
       - cis_rule_default is defined
     fail_msg: "Invalid CIS rule result."
 
-- name: Store CIS rule result
-  ansible.builtin.set_fact:
-    cis_results: >-
-      {{
-        cis_results + [{
-          'id': cis_rule_id,
-          'name': cis_rule_name,
-          'type': cis_rule_type,
-          'status': cis_rule_status,
-          'actual': cis_rule_actual,
-          'expected': cis_rule_expected,
-          'default': cis_rule_default
-        }]
-      }}
+- name: Record CIS rule result
+  ansible.builtin.include_tasks:
+    file: record_result.yml
+  vars:
+    cis_record_id: "{{ cis_rule_id | string | trim }}"
+    cis_record_name: "{{ cis_rule_name | string | trim }}"
+    cis_record_type: "{{ cis_rule_type }}"
+    cis_record_member: "{{ cis_member | default('unknown') }}"
+    cis_record_action: "{{ cis_effective_action | default('audit') }}"
+    cis_record_status: "{{ cis_rule_status }}"
+    cis_record_canonical_status: "{{ cis_rule_status }}"
+    cis_record_reason: "{{ cis_rule_reason | default('') }}"
+    cis_record_extra:
+      actual: "{{ cis_rule_actual }}"
+      expected: "{{ cis_rule_expected }}"
+      default: "{{ cis_rule_default }}"
 
 - name: Display CIS rule result
   ansible.builtin.debug:

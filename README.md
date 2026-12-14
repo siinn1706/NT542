@@ -1,4 +1,6 @@
-# CIS Benchmark Automation — Unified Project
+# NT542 · CIS Benchmark Automation
+
+Phát triển từ [CIS-Benchmark-Ubuntu-24.04](https://github.com/UniVniLo5c6/CIS-Benchmark-Ubuntu-24.04/tree/0dfd3fe357743a845ad30bcadb59732d0490d953). Bộ tiêu chí trong repo này bám theo phân công NT542.
 
 Tự động hóa Audit, Remediation và Re-audit theo **CIS Ubuntu Linux 24.04 LTS Benchmark v2.0.0** bằng Ansible trên AWS Academy Learner Lab.
 
@@ -37,18 +39,18 @@ Tự động hóa Audit, Remediation và Re-audit theo **CIS Ubuntu Linux 24.04 
 
 | Thành viên | Nhóm chức năng | Automated rule ID | Manual rule ID |
 |---|---|---|---|
-| Member 1 | Baseline | 1.1.1.1, 1.1.2.2.4, 1.2.1.2, 1.2.1.4, 1.5.7 | 1.2.2.1, 6.2.3.30 |
+| Member 1 | Baseline | 1.1.1.1, 1.1.1.2, 1.1.1.3, 1.2.1.4, 1.5.2 | 1.2.2.1, 6.2.3.30 |
 | Member 2 | Network / Remote Access | 3.3.1.1, 3.3.1.2, 3.3.1.3, 4.1.4, 5.1.24 | 2.1.4, 3.1.1 |
 | Member 3 | File / Account | 5.4.3.1, 5.4.3.2, 7.1.1, 7.1.2, 7.1.3 | 7.1.13, 1.1.1.11 |
 | Member 4 | Logging | 6.1.1.1.1, 6.1.2.1, 6.1.2.2, 6.1.2.8, 6.1.2.9 | 6.1.1.1.4, 6.1.1.1.5 |
 
-Yêu cầu phân bổ 5 Basic / 2 Advanced mỗi thành viên cần được đối chiếu lại với profile Level 1 / Level 2 và yêu cầu của giảng viên; không coi bảng trên là minh chứng đã đạt phân bổ đó.
+Xem [controls.csv](controls.csv) để đối chiếu 20 mục L1 và 8 mục L2 theo phân công môn học. Mỗi nhóm có 5 mục tự động và 2 mục thủ công. Các mục ngoài danh sách chỉ chạy đích danh, chẳng hạn `CIS_RULE=1.5.7 cis-audit member1`.
 
 ## 2. Kiến trúc
 
 ```mermaid
 flowchart TD
-    G[GitHub private repository]
+    G[GitHub · siinn1706/NT542]
     M[Máy cá nhân các thành viên]
     L[Local Ubuntu / WSL - quản lý AWS]
     A[AWS API]
@@ -97,6 +99,8 @@ cis-benchmark-unified/
 │   ├── audit.yml
 │   ├── remediation.yml
 │   ├── re_audit.yml
+│   ├── evidence.yml
+│   ├── manual_remediation.yml
 │   └── verify_application.yml
 ├── roles/
 │   ├── common/
@@ -158,7 +162,7 @@ Sau khi repo được tạo và cấp quyền, clone vào filesystem Linux (thay
 ```bash
 mkdir -p ~/projects
 cd ~/projects
-git clone REPOSITORY_URL cis-benchmark-unified
+git clone https://github.com/siinn1706/NT542.git cis-benchmark-unified
 cd cis-benchmark-unified
 mkdir -p ~/.venvs
 bash scripts/bootstrap.sh
@@ -358,6 +362,17 @@ cis-verify initial
 
 Kiểm tra SSH/sudo, Docker, Internet, HTTP, local journal và TLS handshake. Bỏ kiểm tra marker nhận log từ xa ở giai đoạn initial vì forwarder có thể chưa được remediation. Nếu bất kỳ bước Setup/Verification nào thất bại, dừng, đọc log và sửa lỗi trước Audit.
 
+### Website minh họa trên máy đã có Nginx
+
+Trên Controller, dùng inventory đã kiểm tra với đúng một máy đích. Lệnh sau bật thêm WordPress và MariaDB trên loopback. Cần Docker, đủ bộ nhớ và đĩa. Bước khởi tạo chỉ chạy khi thấy trình cài đặt WordPress và sau khi thử phục hồi bản sao MariaDB thành công.
+
+```bash
+ansible-playbook -i inventory/hosts.ini playbooks/setup_application.yml --limit "$CIS_TARGET" \
+  -e '{"cis_application_setup_approved":true,"cis_application_require_private_host":true,"cis_demo_stack_enabled":true,"cis_demo_generate_secrets":true,"cis_demo_strict_preflight":true}'
+```
+
+Xem Nginx tại 127.0.0.1 cổng 8080 và WordPress cổng 8081 qua phiên SSH chuyển tiếp cổng từ Controller tới Victim. Giữ cổng 13306 của DB trên loopback. Tài khoản khởi tạo nt542admin có mật khẩu ngẫu nhiên chỉ root đọc được tại /etc/cis-demo/wp-admin-password trên Victim. Không đưa tệp này vào repo. Lưu bản sao tại /var/backups/cis-demo và xem các lựa chọn khôi phục bằng `sudo /etc/cis-demo/bin/db-backup-restore.sh --help`. Không xóa volume khi dừng demo.
+
 ## 9. Workflow CIS
 
 ```mermaid
@@ -429,21 +444,40 @@ Mục tiêu Final là 28/28 PASS **có bằng chứng**, không sửa báo cáo 
 
 ## 10. Manual Assessment
 
-Helper tạo một file local cho mỗi member theo tên target và private IP:
-
-```text
-roles/memberX/vars/manual_results.<CIS_TARGET>.<CIS_TARGET_IP>.yml
-```
-
-Template `roles/memberX/vars/manual_results.yml.example` chứa hai rule PENDING. Script `init_manual_results.py` kiểm tra đủ template và không ghi đè file kết quả đã có (`PRESERVED`).
+Dùng helper để tạo mẫu YAML cho từng máy. Danh sách ID lấy từ mẫu. Việc điền PASS trực tiếp vào YAML không có giá trị khi thiếu minh chứng. Trên Controller đã kích hoạt venv, đặt đúng CIS_TARGET và CIS_TARGET_IP như mục 9. Mỗi lần thu thập phải dùng một mã mới.
 
 ```bash
-python scripts/init_manual_results.py --check
+export CIS_EVIDENCE_RUN="review-$(date -u +%Y%m%dT%H%M%SZ)"
+ansible-playbook -i inventory/hosts.ini playbooks/evidence.yml --limit "$CIS_TARGET" \
+  -e "evidence_run=$CIS_EVIDENCE_RUN" -e "evidence_ip=$CIS_TARGET_IP"
+ls "reports/$CIS_TARGET/$CIS_EVIDENCE_RUN"
 ```
 
-Mỗi member kiểm tra rule theo tài liệu CIS, ghi minh chứng và cập nhật đúng trường trong YAML hiện có. Không tự tạo cấu trúc khác với template. Dùng PASS khi có bằng chứng đạt, FAIL khi không đạt, PENDING khi chưa đánh giá. Không dùng lại kết quả Manual cho máy khác. Tên/IP có thể trùng khi dựng lại EC2; vì thế phải xác minh instance ID và khởi tạo file kết quả mới khi thay máy (lưu bản cũ làm minh chứng riêng).
+Đọc từng tệp .txt, đối chiếu với yêu cầu hệ thống và ghi nhận xét. Chỉ chạy lệnh sau khi đã đặt RULE_ID, DECISION (PASS hoặc FAIL) và REASON có căn cứ. Tệp quyết định được tạo một lần, liên kết với SHA-256 của minh chứng. Khi đổi máy, đổi IP, thay nội dung hoặc bỏ biến CIS_EVIDENCE_RUN, mục chưa có bằng chứng phù hợp trở về PENDING. Không tái sử dụng mã lượt khi dựng lại EC2.
 
-File kết quả Manual và bằng chứng không commit. Gọi playbook Audit trực tiếp mà không truyền file Manual phù hợp có thể lỗi; sử dụng helper là cách chuẩn.
+```bash
+python scripts/manual.py "$CIS_TARGET" "$CIS_TARGET_IP" "$CIS_EVIDENCE_RUN" \
+  --rule "$RULE_ID" --status "$DECISION" --reason "$REASON"
+cis-reaudit all
+```
+
+Hai mục thủ công 1.1.1.11 và 6.1.1.1.5 có thay đổi host riêng, tách khỏi `cis-remediate` và cần phê duyệt rõ. 1.1.1.11 chặn bằng `install /bin/false` và `blacklist` đúng các module mà collector báo là không dùng và chưa nạp, ghi vào `/etc/modprobe.d/60-cis-unused-fs.conf`. Module đang dùng hoặc đang nạp không bị đụng tới; module nạp sẵn nhưng không dùng sẽ trả mã 1 để xử lý tay. 6.1.1.1.5 ghi drop-in `/etc/systemd/journald.conf.d/60-cis-rotation.conf` (mặc định SystemMaxUse=1G, SystemKeepFree=2G, RuntimeMaxUse=200M, RuntimeKeepFree=500M, MaxFileSec=1month; đổi qua biến `CIS_JOURNAL_*`) rồi kiểm tra giá trị hiệu lực theo `systemd-analyze cat-config`. Cả hai đều sao lưu vào `/var/backups/cis-<id>.*` và tự phục hồi khi kiểm tra sau sửa không đạt. Xem trước bằng dry-run, rồi thu lại minh chứng với mã lượt mới trước khi ghi quyết định.
+
+```bash
+ansible-playbook -i inventory/hosts.ini playbooks/manual_remediation.yml --limit "$CIS_TARGET" \
+  -e cis_manual_fix_approved=true -e cis_manual_fix_dry_run=true
+ansible-playbook -i inventory/hosts.ini playbooks/manual_remediation.yml --limit "$CIS_TARGET" \
+  -e cis_manual_fix_approved=true
+```
+
+Đặt CIS_REPORT_JSON và CIS_LOG_FILE thành đường dẫn riêng cho từng lệnh để giữ dữ liệu. Audit trả lỗi khi thiếu kết quả hoặc lỗi thực thi. FAIL chính sách vẫn có thể là một lượt audit hoàn chỉnh. Remediation trả lỗi khi có FAILED hoặc ERROR. Dùng `CIS_MEMBER3_DRY_RUN=true cis-remediate member3` để xem trước phần tài khoản. Không áp dụng tùy chọn đó cho nhóm khác.
+
+Tạo báo cáo riêng từ hai log đầy đủ của cùng một máy. Các tệp log dịch vụ phải thuộc đúng lượt so sánh.
+
+```bash
+python scripts/dashboard.py reports/before.log reports/after.log reports/dashboard.html \
+  --initial reports/initial.log --final reports/final.log
+```
 
 ## 11. Hướng dẫn thành viên
 
@@ -466,7 +500,7 @@ Thay `member1` bằng `member2`, `member3` hoặc `member4`. Remediation chỉ c
 
 ## 12. Git Workflow
 
-Repo đề xuất private. Trưởng nhóm khởi tạo `main`, kiểm tra toàn bộ danh sách file trước commit và mời thành viên bằng tài khoản GitHub riêng. Chỉ đưa script/tài liệu có quyền phân phối lên repository, kể cả repository private.
+Repo công khai chỉ chứa mã nguồn, mẫu cấu hình và danh mục tiêu chí. Dữ liệu thực nghiệm được lưu riêng.
 
 Sau khi repo và `main` đã tồn tại, ví dụ Member 1:
 
@@ -518,7 +552,7 @@ Kiểm tra `bash -n` cho các script CIS đã sửa. Syntax Check không thay th
 
 ## 14. Kết quả kiểm thử
 
-### Unified Smoke Test — 14/12/2026 (giờ Việt Nam)
+### Kết quả lịch sử của nguồn ban đầu · Unified Smoke Test — 14/12/2026 (giờ Việt Nam)
 
 Thực hiện trên Victim Test đã harden, source hợp nhất được đóng gói và giải nén riêng trên Controller; không ghi đè Development.
 
@@ -918,4 +952,3 @@ mất kết nối SSH hoặc hết phiên AWS Academy.
 Các thao tác khôi phục thủ công phải được ghi nhận
 riêng trong báo cáo, không được mô tả là các task
 Provision đã tự động thực hiện thành công.
-

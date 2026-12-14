@@ -1,0 +1,66 @@
+---
+- name: Apply host changes for manual controls 1.1.1.11 and 6.1.1.1.5
+  hosts: victim
+  gather_facts: false
+  become: true
+  vars:
+    cis_manual_fix_approved: false
+    cis_manual_fix_rules: ['1.1.1.11', '6.1.1.1.5']
+    cis_manual_fix_dry_run: false
+  tasks:
+    - name: Require explicit approval, one target and known rules
+      ansible.builtin.assert:
+        that:
+          - cis_manual_fix_approved | bool
+          - ansible_play_hosts_all | length == 1
+          - ansible_host == private_ip
+          - cis_manual_fix_rules | length > 0
+          - cis_manual_fix_rules | difference(['1.1.1.11', '6.1.1.1.5']) | length == 0
+        fail_msg: "Set cis_manual_fix_approved=true and limit to one victim"
+
+    - name: Create a private working directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: cis-manual-fix.
+      register: workdir
+
+    - name: Apply fixes
+      block:
+        - name: Copy 1.1.1.11 collector and remediation
+          ansible.builtin.copy:
+            src: "{{ playbook_dir }}/../roles/member3/files/{{ item }}/1.1.1.11.sh"
+            dest: "{{ workdir.path }}/{{ item }}-1.1.1.11.sh"
+            mode: '0700'
+          loop: [audit, remediation]
+          when: "'1.1.1.11' in cis_manual_fix_rules"
+
+        - name: Disable unused filesystem modules (1.1.1.11)
+          ansible.builtin.command:
+            argv: [/bin/bash, "{{ workdir.path }}/remediation-1.1.1.11.sh"]
+          environment:
+            CIS_1_1_1_11_COLLECTOR: "{{ workdir.path }}/audit-1.1.1.11.sh"
+            DRY_RUN: "{{ (cis_manual_fix_dry_run | bool) | ternary('1', '0') }}"
+          register: fix_1_1_1_11
+          changed_when: "'Disabled ' in fix_1_1_1_11.stdout"
+          when: "'1.1.1.11' in cis_manual_fix_rules"
+
+        - name: Configure journald rotation (6.1.1.1.5)
+          ansible.builtin.script:
+            cmd: "{{ playbook_dir }}/../roles/member4/files/remediation/6.1.1.1.5.sh"
+            executable: /bin/bash
+          environment:
+            DRY_RUN: "{{ (cis_manual_fix_dry_run | bool) | ternary('1', '0') }}"
+          register: fix_6_1_1_1_5
+          changed_when: "'configured ' in fix_6_1_1_1_5.stdout"
+          when: "'6.1.1.1.5' in cis_manual_fix_rules"
+
+        - name: Show results
+          ansible.builtin.debug:
+            msg:
+              - "1.1.1.11: {{ (fix_1_1_1_11.stdout_lines | default(['skipped'])) | join(' | ') }}"
+              - "6.1.1.1.5: {{ (fix_6_1_1_1_5.stdout_lines | default(['skipped'])) | join(' | ') }}"
+      always:
+        - name: Remove working directory
+          ansible.builtin.file:
+            path: "{{ workdir.path }}"
+            state: absent

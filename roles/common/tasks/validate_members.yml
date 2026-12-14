@@ -9,3 +9,34 @@
       - cis_members | difference(['member1', 'member2', 'member3', 'member4']) | length == 0
       - cis_members | unique | length == cis_members | length
     fail_msg: "Invalid CIS member selection."
+
+- name: Reject ambiguous selections before executing any rule
+  ansible.builtin.assert:
+    that:
+      - cis_rule | default('all') == 'all' or cis_members | length == 1
+      - cis_rule | default('all') == 'all' or cis_action == 'remediation' or cis_members == ['member1']
+      - cis_run_id | default('auto') is match('^[A-Za-z0-9_-]{1,96}$')
+
+- name: Read the assigned IDs on the controller
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - -c
+      - |
+        import csv, json, sys
+        with open(sys.argv[1], encoding="utf-8-sig") as source:
+            rows = [r for r in csv.DictReader(source) if r["member"] in sys.argv[2].split()]
+        print(json.dumps({"all": [r["id"] for r in rows],
+                          "auto": [r["id"] for r in rows if r["type"] == "Automated"]}))
+      - "{{ playbook_dir }}/../controls.csv"
+      - "{{ cis_members | join(' ') }}"
+  delegate_to: localhost
+  become: false
+  check_mode: false
+  changed_when: false
+  register: assigned_controls
+
+- name: Bind coverage checks to the selected rule set
+  ansible.builtin.set_fact:
+    cis_expected_audit_ids: "{{ [cis_rule] if cis_rule != 'all' else (assigned_controls.stdout | from_json).all }}"
+    cis_expected_remediation_ids: "{{ [cis_rule] if cis_rule != 'all' else (assigned_controls.stdout | from_json).auto }}"

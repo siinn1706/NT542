@@ -1,0 +1,1118 @@
+---
+- name: Validate demo stack configuration
+  ansible.builtin.assert:
+    that:
+      - cis_demo_mariadb_address is match('^127\\.(?:[0-9]{1,3}\\.){2}[0-9]{1,3}$')
+      - cis_demo_wordpress_address is match('^127\\.(?:[0-9]{1,3}\\.){2}[0-9]{1,3}$')
+      - (cis_demo_mariadb_port | int) >= 1 and (cis_demo_mariadb_port | int) <= 65535
+      - (cis_demo_wordpress_port | int) >= 1 and (cis_demo_wordpress_port | int) <= 65535
+      - (cis_demo_mariadb_port | int) != (cis_nginx_port | int)
+      - (cis_demo_wordpress_port | int) != (cis_nginx_port | int)
+      - (cis_demo_mariadb_port | int) != (cis_demo_wordpress_port | int)
+      - cis_demo_mariadb_name is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$')
+      - cis_demo_wordpress_name is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$')
+      - cis_demo_mariadb_volume is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$')
+      - cis_demo_wordpress_volume is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$')
+      - cis_demo_mariadb_database is match('^[a-zA-Z0-9_]+$')
+      - cis_demo_mariadb_user is match('^[a-zA-Z0-9_]+$')
+      - cis_demo_wordpress_table_prefix is match('^[a-zA-Z0-9_]+$')
+      - cis_demo_state_marker_key is match('^[a-zA-Z0-9_-]+$')
+      - cis_demo_state_marker_value is match('^[a-zA-Z0-9._-]+$')
+      - (cis_demo_wordpress_www_gid | string) is match('^[0-9]+$')
+      - cis_demo_mariadb_memory_limit is match('^[0-9]+[kmgKMG]?$')
+      - cis_demo_wordpress_memory_limit is match('^[0-9]+[kmgKMG]?$')
+      - cis_demo_config_dir is match('^/')
+      - cis_demo_backup_dir is match('^/')
+    fail_msg: "Invalid WordPress/MariaDB demo stack configuration."
+
+- name: Collect victim resource and port preflight telemetry
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import json
+        import os
+        import subprocess
+        import sys
+
+        mariadb_name, wp_name, mariadb_port, wp_port = sys.argv[1:5]
+
+        mem = {}
+        with open("/proc/meminfo", "r", encoding="utf-8") as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) >= 2:
+                    mem[parts[0].rstrip(":")] = int(parts[1]) // 1024
+
+        disk_target = "/var/lib/docker"
+        while not os.path.exists(disk_target) and disk_target != "/":
+            disk_target = os.path.dirname(disk_target)
+        st = os.statvfs(disk_target)
+        disk_free_mb = (st.f_bavail * st.f_frsize) // (1024 * 1024)
+
+        ip_forward = "unknown"
+        if os.path.exists("/proc/sys/net/ipv4/ip_forward"):
+            with open("/proc/sys/net/ipv4/ip_forward", "r", encoding="utf-8") as fh:
+                ip_forward = fh.read().strip()
+
+        def inspect_container(name):
+            proc = subprocess.run(
+                ["docker", "inspect", name],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if proc.returncode != 0:
+                return False, False
+            try:
+                data = json.loads(proc.stdout)
+                running = bool(data and data[0].get("State", {}).get("Running", False))
+                return True, running
+            except Exception:
+                return True, False
+
+        mariadb_exists, mariadb_running = inspect_container(mariadb_name)
+        wp_exists, wp_running = inspect_container(wp_name)
+
+        ss_proc = subprocess.run(["ss", "-ltnH"], capture_output=True, text=True, check=False)
+        listeners = {}
+        for raw in ss_proc.stdout.splitlines():
+            cols = raw.split()
+            if len(cols) >= 4:
+                local_ep = cols[3]
+                if ":" in local_ep:
+                    addr, port = local_ep.rsplit(":", 1)
+                    listeners.setdefault(port, []).append(addr)
+
+        print(json.dumps({
+            "ram_total_mb": mem.get("MemTotal", 0),
+            "ram_available_mb": mem.get("MemAvailable", 0),
+            "disk_target": disk_target,
+            "disk_free_mb": disk_free_mb,
+            "ip_forward": ip_forward,
+            "mariadb_exists": mariadb_exists,
+            "mariadb_running": mariadb_running,
+            "wordpress_exists": wp_exists,
+            "wordpress_running": wp_running,
+            "mariadb_port_listeners": listeners.get(mariadb_port, []),
+            "wordpress_port_listeners": listeners.get(wp_port, []),
+        }))
+      - "{{ cis_demo_mariadb_name }}"
+      - "{{ cis_demo_wordpress_name }}"
+      - "{{ cis_demo_mariadb_port | string }}"
+      - "{{ cis_demo_wordpress_port | string }}"
+  register: demo_preflight_raw
+  changed_when: false
+
+- name: Parse demo stack preflight telemetry
+  ansible.builtin.set_fact:
+    cis_demo_preflight: "{{ demo_preflight_raw.stdout | from_json }}"
+
+- name: Compute effective resource thresholds
+  ansible.builtin.set_fact:
+    cis_demo_effective_min_ram_available_mb: >-
+      {{
+        cis_demo_min_ram_running_mb
+        if (cis_demo_preflight.mariadb_running and cis_demo_preflight.wordpress_running)
+        else cis_demo_min_ram_available_mb
+      }}
+    cis_demo_effective_min_disk_free_mb: >-
+      {{
+        cis_demo_min_disk_running_mb
+        if (cis_demo_preflight.mariadb_exists and cis_demo_preflight.wordpress_exists)
+        else cis_demo_min_disk_free_mb
+      }}
+
+- name: Evaluate demo stack preflight gates
+  ansible.builtin.set_fact:
+    cis_demo_preflight_issues: >-
+      {{
+        (
+          ['RAM total ' ~ (cis_demo_preflight.ram_total_mb | string) ~ ' MiB < required ' ~ (cis_demo_min_ram_total_mb | string) ~ ' MiB']
+          if (cis_demo_preflight.ram_total_mb | int) < (cis_demo_min_ram_total_mb | int)
+          else []
+        ) + (
+          ['RAM available ' ~ (cis_demo_preflight.ram_available_mb | string) ~ ' MiB < required ' ~ (cis_demo_effective_min_ram_available_mb | string) ~ ' MiB']
+          if (cis_demo_preflight.ram_available_mb | int) < (cis_demo_effective_min_ram_available_mb | int)
+          else []
+        ) + (
+          ['Disk free on ' ~ cis_demo_preflight.disk_target ~ ' is ' ~ (cis_demo_preflight.disk_free_mb | string) ~ ' MiB < required ' ~ (cis_demo_effective_min_disk_free_mb | string) ~ ' MiB']
+          if (cis_demo_preflight.disk_free_mb | int) < (cis_demo_effective_min_disk_free_mb | int)
+          else []
+        ) + (
+          ['MariaDB port ' ~ (cis_demo_mariadb_port | string) ~ ' has existing listener(s) ' ~ (cis_demo_preflight.mariadb_port_listeners | join(',')) ~ ' while ' ~ cis_demo_mariadb_name ~ ' is not running']
+          if ((cis_demo_preflight.mariadb_port_listeners | length) > 0 and not cis_demo_preflight.mariadb_running)
+          else []
+        ) + (
+          ['WordPress port ' ~ (cis_demo_wordpress_port | string) ~ ' has existing listener(s) ' ~ (cis_demo_preflight.wordpress_port_listeners | join(',')) ~ ' while ' ~ cis_demo_wordpress_name ~ ' is not running']
+          if ((cis_demo_preflight.wordpress_port_listeners | length) > 0 and not cis_demo_preflight.wordpress_running)
+          else []
+        )
+      }}
+
+- name: Display demo stack preflight telemetry
+  ansible.builtin.debug:
+    msg:
+      - "RAM total/available: {{ cis_demo_preflight.ram_total_mb }} / {{ cis_demo_preflight.ram_available_mb }} MiB"
+      - "Disk free ({{ cis_demo_preflight.disk_target }}): {{ cis_demo_preflight.disk_free_mb }} MiB"
+      - "Kernel net.ipv4.ip_forward: {{ cis_demo_preflight.ip_forward }}"
+      - "Preflight issues: {{ cis_demo_preflight_issues if (cis_demo_preflight_issues | length > 0) else ['NONE'] }}"
+
+- name: Report skipped WordPress and MariaDB deployment due to preflight
+  ansible.builtin.debug:
+    msg:
+      - "WARNING: Skipping WordPress + MariaDB deployment; preserving existing Nginx demo."
+      - "Reasons: {{ cis_demo_preflight_issues }}"
+  when:
+    - cis_demo_preflight_issues | length > 0
+    - not (cis_demo_strict_preflight | bool)
+
+- name: Fail on strict demo stack preflight failure
+  ansible.builtin.fail:
+    msg: "Demo stack preflight failed (Nginx demo remains intact): {{ cis_demo_preflight_issues | join('; ') }}"
+  when:
+    - cis_demo_preflight_issues | length > 0
+    - cis_demo_strict_preflight | bool
+
+- name: Deploy WordPress and MariaDB demo stack
+  when: cis_demo_preflight_issues | length == 0
+  block:
+    - name: Create demo configuration, secret, and backup directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: root
+        group: "{{ item.group | default('root') }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: "{{ cis_demo_config_dir }}", mode: "0755" }
+        - { path: "{{ cis_demo_config_dir }}/bin", mode: "0750" }
+        - { path: "{{ cis_demo_config_dir }}/mariadb", mode: "0755" }
+        - { path: "{{ cis_demo_config_dir }}/wordpress", mode: "0755" }
+        - { path: "{{ cis_demo_config_dir }}/mariadb-secrets", mode: "0700" }
+        - { path: "{{ cis_demo_config_dir }}/wordpress-secrets", group: "{{ cis_demo_wordpress_www_gid }}", mode: "0750" }
+        - { path: "{{ cis_demo_backup_dir }}", mode: "0700" }
+
+    - name: Install MariaDB backup and restore verification script
+      ansible.builtin.copy:
+        src: cis_db_backup_restore.sh
+        dest: "{{ cis_demo_config_dir }}/bin/db-backup-restore.sh"
+        owner: root
+        group: root
+        mode: "0750"
+        backup: true
+
+    - name: Generate MariaDB loopback configuration
+      ansible.builtin.template:
+        src: mariadb-cis-demo.cnf.j2
+        dest: "{{ cis_demo_config_dir }}/mariadb/99-cis-demo.cnf"
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      register: mariadb_config_result
+
+    - name: Generate WordPress Apache ports configuration
+      ansible.builtin.template:
+        src: wordpress-ports.conf.j2
+        dest: "{{ cis_demo_config_dir }}/wordpress/ports.conf"
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      register: wp_ports_config_result
+
+    - name: Generate WordPress Apache VirtualHost configuration
+      ansible.builtin.template:
+        src: wordpress-site.conf.j2
+        dest: "{{ cis_demo_config_dir }}/wordpress/000-default.conf"
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      register: wp_site_config_result
+
+    - name: Generate WordPress DB health endpoint
+      ansible.builtin.template:
+        src: cis-health.php.j2
+        dest: "{{ cis_demo_config_dir }}/wordpress/cis-health.php"
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      register: wp_health_config_result
+
+    - name: Provision or validate demo secret files without logging values
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import os
+            import secrets
+            import string
+            import sys
+
+            config_dir = os.environ["CIS_DEMO_CONFIG_DIR"]
+            www_gid = int(os.environ["CIS_DEMO_WWW_GID"])
+            generate = os.environ.get("CIS_DEMO_GENERATE_SECRETS", "false").lower() == "true"
+            sup_root = os.environ.get("CIS_DEMO_DB_ROOT_PW", "")
+            sup_db = os.environ.get("CIS_DEMO_DB_PW", "")
+
+            mdb_root_path = os.path.join(config_dir, "mariadb-secrets", "db_root_password")
+            mdb_pw_path = os.path.join(config_dir, "mariadb-secrets", "db_password")
+            wp_pw_path = os.path.join(config_dir, "wordpress-secrets", "db_password")
+
+            for p in (mdb_root_path, mdb_pw_path, wp_pw_path):
+                if os.path.islink(p):
+                    sys.exit(13)
+
+            def validate_secret(val):
+                if len(val) < 16 or any(ch.isspace() for ch in val):
+                    sys.exit(11)
+                low = val.lower()
+                if any(tok in low for tok in ("replace_with", "changeme", "example")):
+                    sys.exit(11)
+
+            def gen_secret():
+                alphabet = string.ascii_letters + string.digits
+                return "".join(secrets.choice(alphabet) for _ in range(32))
+
+            def read_existing(path):
+                if not os.path.exists(path):
+                    return None
+                with open(path, "r", encoding="utf-8") as fh:
+                    val = fh.read().rstrip("\r\n")
+                return val if val else None
+
+            def write_atomic(path, value, gid, mode):
+                tmp = f"{path}.tmp.{os.getpid()}"
+                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                        fh.write(value + "\n")
+                    os.chown(tmp, 0, gid)
+                    os.chmod(tmp, mode)
+                    os.replace(tmp, path)
+                except Exception:
+                    if os.path.exists(tmp):
+                        os.unlink(tmp)
+                    raise
+
+            changed = False
+            ex_root = read_existing(mdb_root_path)
+            if ex_root is not None:
+                if sup_root and sup_root != ex_root:
+                    sys.exit(12)
+                root_val = ex_root
+            else:
+                if sup_root:
+                    validate_secret(sup_root)
+                    root_val = sup_root
+                elif generate:
+                    root_val = gen_secret()
+                else:
+                    sys.exit(10)
+                write_atomic(mdb_root_path, root_val, 0, 0o600)
+                changed = True
+
+            ex_db = read_existing(mdb_pw_path)
+            if ex_db is not None:
+                if sup_db and sup_db != ex_db:
+                    sys.exit(12)
+                db_val = ex_db
+            else:
+                if sup_db:
+                    validate_secret(sup_db)
+                    db_val = sup_db
+                elif generate:
+                    db_val = gen_secret()
+                else:
+                    sys.exit(10)
+                write_atomic(mdb_pw_path, db_val, 0, 0o600)
+                changed = True
+
+            ex_wp = read_existing(wp_pw_path)
+            if ex_wp != db_val:
+                write_atomic(wp_pw_path, db_val, www_gid, 0o640)
+                changed = True
+            else:
+                st = os.stat(wp_pw_path)
+                if st.st_uid != 0 or st.st_gid != www_gid or (st.st_mode & 0o777) != 0o640:
+                    os.chown(wp_pw_path, 0, www_gid)
+                    os.chmod(wp_pw_path, 0o640)
+                    changed = True
+
+            print("CHANGED" if changed else "UNCHANGED")
+      environment:
+        CIS_DEMO_CONFIG_DIR: "{{ cis_demo_config_dir }}"
+        CIS_DEMO_WWW_GID: "{{ cis_demo_wordpress_www_gid | string }}"
+        CIS_DEMO_GENERATE_SECRETS: "{{ 'true' if (cis_demo_generate_secrets | bool) else 'false' }}"
+        CIS_DEMO_DB_ROOT_PW: "{{ cis_demo_db_root_password | default('', true) }}"
+        CIS_DEMO_DB_PW: "{{ cis_demo_db_password | default('', true) }}"
+      no_log: true
+      register: demo_secret_sync
+      failed_when: false
+      changed_when: "'CHANGED' in (demo_secret_sync.stdout | default(''))"
+
+    - name: Fail with safe message if demo secret provisioning failed
+      ansible.builtin.fail:
+        msg: >-
+          {{
+            'Demo DB secrets are missing on host. Provide cis_demo_db_root_password and cis_demo_db_password via an untracked extra-vars file, or pass -e cis_demo_generate_secrets=true.'
+            if demo_secret_sync.rc == 10 else
+            'Supplied demo DB secret failed validation (minimum 16 non-whitespace characters, no placeholder values).'
+            if demo_secret_sync.rc == 11 else
+            'Supplied demo DB secret conflicts with existing secret files under ' ~ cis_demo_config_dir ~ '; refusing to desync database credentials.'
+            if demo_secret_sync.rc == 12 else
+            'Secret path under ' ~ cis_demo_config_dir ~ ' must not be a symbolic link.'
+            if demo_secret_sync.rc == 13 else
+            'Demo secret synchronization failed with exit code ' ~ (demo_secret_sync.rc | string)
+          }}
+      when: demo_secret_sync.rc != 0
+
+    - name: Ensure persistent Docker volumes exist for MariaDB and WordPress
+      ansible.builtin.command:
+        argv:
+          - docker
+          - volume
+          - inspect
+          - "{{ item }}"
+      loop:
+        - "{{ cis_demo_mariadb_volume }}"
+        - "{{ cis_demo_wordpress_volume }}"
+      register: demo_volume_inspect
+      failed_when: false
+      changed_when: false
+
+    - name: Create missing persistent Docker volumes
+      ansible.builtin.command:
+        argv:
+          - docker
+          - volume
+          - create
+          - "{{ item.item }}"
+      loop: "{{ demo_volume_inspect.results }}"
+      when: item.rc != 0
+
+    - name: Check existing MariaDB container
+      ansible.builtin.command:
+        argv:
+          - docker
+          - ps
+          - -a
+          - --filter
+          - "name=^/{{ cis_demo_mariadb_name }}$"
+          - --quiet
+      register: mariadb_container
+      changed_when: false
+
+    - name: Set MariaDB existence fact
+      ansible.builtin.set_fact:
+        mariadb_exists: "{{ (mariadb_container.stdout | trim) != '' }}"
+        mariadb_backup_verified_this_run: false
+
+    - name: Inspect existing MariaDB container
+      ansible.builtin.command:
+        argv:
+          - docker
+          - inspect
+          - "{{ cis_demo_mariadb_name }}"
+      register: mariadb_inspect
+      changed_when: false
+      when: mariadb_exists
+
+    - name: Evaluate existing MariaDB container configuration
+      ansible.builtin.set_fact:
+        mariadb_info: "{{ mariadb_inspect.stdout | from_json | first }}"
+        mariadb_env_list: "{{ (mariadb_inspect.stdout | from_json | first).Config.Env | default([]) }}"
+      when: mariadb_exists
+
+    - name: Check whether existing MariaDB container matches expected hardening
+      ansible.builtin.set_fact:
+        mariadb_config_matches: >-
+          {{
+            mariadb_info.HostConfig.NetworkMode == 'host' and
+            mariadb_info.HostConfig.RestartPolicy.Name == 'unless-stopped' and
+            mariadb_info.HostConfig.LogConfig.Type == 'journald' and
+            (mariadb_info.HostConfig.LogConfig.Config.tag | default('')) == cis_demo_mariadb_name and
+            mariadb_info.Config.Image == cis_demo_mariadb_image and
+            (mariadb_info.Mounts | selectattr('Type', 'equalto', 'volume') | selectattr('Name', 'equalto', cis_demo_mariadb_volume) | selectattr('Destination', 'equalto', '/var/lib/mysql') | list | length) == 1 and
+            (mariadb_info.Mounts | selectattr('Source', 'equalto', cis_demo_config_dir + '/mariadb/99-cis-demo.cnf') | selectattr('Destination', 'equalto', '/etc/mysql/conf.d/99-cis-demo.cnf') | selectattr('RW', 'equalto', false) | list | length) == 1 and
+            (mariadb_info.Mounts | selectattr('Source', 'equalto', cis_demo_config_dir + '/mariadb-secrets/db_root_password') | selectattr('Destination', 'equalto', '/run/secrets/db_root_password') | selectattr('RW', 'equalto', false) | list | length) == 1 and
+            (mariadb_info.Mounts | selectattr('Source', 'equalto', cis_demo_config_dir + '/mariadb-secrets/db_password') | selectattr('Destination', 'equalto', '/run/secrets/db_password') | selectattr('RW', 'equalto', false) | list | length) == 1 and
+            (mariadb_env_list | select('match', '^MARIADB_ROOT_PASSWORD=') | list | length) == 0 and
+            (mariadb_env_list | select('match', '^MARIADB_PASSWORD=') | list | length) == 0 and
+            (mariadb_env_list | select('match', '^MYSQL_ROOT_PASSWORD=') | list | length) == 0 and
+            (mariadb_env_list | select('match', '^MYSQL_PASSWORD=') | list | length) == 0
+          }}
+      when: mariadb_exists
+
+    - name: Determine MariaDB recreate and pre-change backup requirements
+      ansible.builtin.set_fact:
+        mariadb_needs_recreate: "{{ mariadb_exists and not (mariadb_config_matches | default(false) | bool) }}"
+        mariadb_needs_change: "{{ mariadb_exists and (not (mariadb_config_matches | default(false) | bool) or mariadb_config_result.changed) }}"
+
+    - name: Require explicit approval before recreating existing MariaDB container
+      ansible.builtin.assert:
+        that:
+          - cis_demo_allow_db_recreate | bool
+        fail_msg: >-
+          Existing MariaDB container {{ cis_demo_mariadb_name }} differs from expected configuration.
+          Refusing to recreate without -e cis_demo_allow_db_recreate=true (volumes are never deleted, and a verified backup runs first).
+      when: mariadb_needs_recreate | bool
+
+    - name: Start stopped MariaDB temporarily so pre-change backup can be verified
+      ansible.builtin.command:
+        argv:
+          - docker
+          - start
+          - "{{ cis_demo_mariadb_name }}"
+      when:
+        - mariadb_exists
+        - not mariadb_info.State.Running
+        - (mariadb_needs_change | bool) or (cis_demo_always_backup | bool)
+        - cis_demo_db_backup_required | bool
+
+    - name: Wait for existing MariaDB before pre-change backup
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - "{{ cis_demo_mariadb_name }}"
+          - sh
+          - -eu
+          - -c
+          - 'MYSQL_PWD="$(tr -d "\r\n" < /run/secrets/db_root_password)"; export MYSQL_PWD; exec mariadb -u root -Nse "SELECT 1" "$1"'
+          - sh
+          - "{{ cis_demo_mariadb_database }}"
+      no_log: true
+      register: mariadb_prebackup_ready
+      until: mariadb_prebackup_ready.rc == 0
+      retries: 30
+      delay: 3
+      changed_when: false
+      when:
+        - mariadb_exists
+        - (mariadb_needs_change | bool) or (cis_demo_always_backup | bool)
+        - cis_demo_db_backup_required | bool
+
+    - name: Create and restore-verify MariaDB backup before modifying existing database
+      ansible.builtin.command:
+        argv:
+          - "{{ cis_demo_config_dir }}/bin/db-backup-restore.sh"
+          - --mode
+          - backup-verify
+          - --container
+          - "{{ cis_demo_mariadb_name }}"
+          - --database
+          - "{{ cis_demo_mariadb_database }}"
+          - --backup-dir
+          - "{{ cis_demo_backup_dir }}"
+      register: mariadb_prechange_backup
+      when:
+        - mariadb_exists
+        - (mariadb_needs_change | bool) or (cis_demo_always_backup | bool)
+        - cis_demo_db_backup_required | bool
+
+    - name: Validate pre-change MariaDB backup and scratch restore verification
+      ansible.builtin.assert:
+        that:
+          - "'RESTORE_VERIFY=PASS' in mariadb_prechange_backup.stdout"
+        fail_msg: "Pre-change MariaDB backup and restore verification failed."
+      when:
+        - mariadb_exists
+        - (mariadb_needs_change | bool) or (cis_demo_always_backup | bool)
+        - cis_demo_db_backup_required | bool
+
+    - name: Record pre-change backup verification
+      ansible.builtin.set_fact:
+        mariadb_backup_verified_this_run: true
+      when:
+        - mariadb_exists
+        - (mariadb_needs_change | bool) or (cis_demo_always_backup | bool)
+        - cis_demo_db_backup_required | bool
+
+    - name: Stop MariaDB container before approved recreate
+      ansible.builtin.command:
+        argv:
+          - docker
+          - stop
+          - "{{ cis_demo_mariadb_name }}"
+      when:
+        - mariadb_needs_recreate | bool
+        - mariadb_info.State.Running
+
+    - name: Remove MariaDB container before recreate while preserving volume
+      ansible.builtin.command:
+        argv:
+          - docker
+          - rm
+          - "{{ cis_demo_mariadb_name }}"
+      when: mariadb_needs_recreate | bool
+
+    - name: Create MariaDB container on host loopback with persistent volume
+      ansible.builtin.command:
+        argv:
+          - docker
+          - run
+          - -d
+          - --name
+          - "{{ cis_demo_mariadb_name }}"
+          - --network
+          - host
+          - --restart
+          - unless-stopped
+          - --memory
+          - "{{ cis_demo_mariadb_memory_limit }}"
+          - --log-driver
+          - journald
+          - --log-opt
+          - "tag={{ cis_demo_mariadb_name }}"
+          - -e
+          - "MARIADB_DATABASE={{ cis_demo_mariadb_database }}"
+          - -e
+          - "MARIADB_USER={{ cis_demo_mariadb_user }}"
+          - -e
+          - "MARIADB_ROOT_PASSWORD_FILE=/run/secrets/db_root_password"
+          - -e
+          - "MARIADB_PASSWORD_FILE=/run/secrets/db_password"
+          - --mount
+          - "type=volume,source={{ cis_demo_mariadb_volume }},target=/var/lib/mysql"
+          - --mount
+          - "type=bind,source={{ cis_demo_config_dir }}/mariadb/99-cis-demo.cnf,target=/etc/mysql/conf.d/99-cis-demo.cnf,readonly"
+          - --mount
+          - "type=bind,source={{ cis_demo_config_dir }}/mariadb-secrets/db_root_password,target=/run/secrets/db_root_password,readonly"
+          - --mount
+          - "type=bind,source={{ cis_demo_config_dir }}/mariadb-secrets/db_password,target=/run/secrets/db_password,readonly"
+          - "{{ cis_demo_mariadb_image }}"
+      when: (not mariadb_exists) or (mariadb_needs_recreate | bool)
+
+    - name: Start existing MariaDB container if stopped
+      ansible.builtin.command:
+        argv:
+          - docker
+          - start
+          - "{{ cis_demo_mariadb_name }}"
+      when:
+        - mariadb_exists
+        - not (mariadb_needs_recreate | bool)
+        - not mariadb_info.State.Running
+
+    - name: Restart existing MariaDB container after configuration change
+      ansible.builtin.command:
+        argv:
+          - docker
+          - restart
+          - "{{ cis_demo_mariadb_name }}"
+      when:
+        - mariadb_exists
+        - not (mariadb_needs_recreate | bool)
+        - mariadb_info.State.Running
+        - mariadb_config_result.changed
+
+    - name: Wait for MariaDB TCP loopback connectivity
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - "{{ cis_demo_mariadb_name }}"
+          - sh
+          - -eu
+          - -c
+          - 'MYSQL_PWD="$(tr -d "\r\n" < /run/secrets/db_password)"; export MYSQL_PWD; exec mariadb --protocol=tcp -h "$1" -P "$2" -u "$3" -Nse "SELECT 1" "$4"'
+          - sh
+          - "{{ cis_demo_mariadb_address }}"
+          - "{{ cis_demo_mariadb_port | string }}"
+          - "{{ cis_demo_mariadb_user }}"
+          - "{{ cis_demo_mariadb_database }}"
+      no_log: true
+      register: mariadb_ready_result
+      until: mariadb_ready_result.rc == 0
+      retries: 30
+      delay: 3
+      changed_when: false
+
+    - name: Verify MariaDB listens on loopback only
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import subprocess
+            import sys
+
+            expected_addr, expected_port = sys.argv[1:3]
+            out = subprocess.check_output(["ss", "-ltnH"], text=True)
+            found = []
+            for line in out.splitlines():
+                cols = line.split()
+                if len(cols) >= 4 and ":" in cols[3]:
+                    addr, port = cols[3].rsplit(":", 1)
+                    if port == expected_port:
+                        found.append(addr)
+            if not found:
+                sys.stderr.write(f"No TCP listener found on port {expected_port}\n")
+                sys.exit(1)
+            bad = [a for a in found if a != expected_addr]
+            if bad:
+                sys.stderr.write(f"Non-loopback listener(s) on port {expected_port}: {bad}\n")
+                sys.exit(1)
+            print(f"OK {expected_addr}:{expected_port}")
+          - "{{ cis_demo_mariadb_address }}"
+          - "{{ cis_demo_mariadb_port | string }}"
+      changed_when: false
+
+    - name: Check demo state persistence marker in MariaDB
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - -i
+          - "{{ cis_demo_mariadb_name }}"
+          - sh
+          - -eu
+          - -c
+          - 'MYSQL_PWD="$(tr -d "\r\n" < /run/secrets/db_password)"; export MYSQL_PWD; exec mariadb --protocol=tcp -h "$1" -P "$2" -u "$3" -Ns "$4"'
+          - sh
+          - "{{ cis_demo_mariadb_address }}"
+          - "{{ cis_demo_mariadb_port | string }}"
+          - "{{ cis_demo_mariadb_user }}"
+          - "{{ cis_demo_mariadb_database }}"
+        stdin: "SELECT marker_value FROM cis_demo_state WHERE marker_key = '{{ cis_demo_state_marker_key }}' LIMIT 1;\n"
+      no_log: true
+      register: mariadb_marker_check
+      failed_when: false
+      changed_when: false
+
+    - name: Initialize demo state persistence marker safely
+      when: not (mariadb_marker_check.rc == 0 and (mariadb_marker_check.stdout | trim) == cis_demo_state_marker_value)
+      block:
+        - name: Check existing table count before initializing state marker
+          ansible.builtin.command:
+            argv:
+              - docker
+              - exec
+              - -i
+              - "{{ cis_demo_mariadb_name }}"
+              - sh
+              - -eu
+              - -c
+              - 'MYSQL_PWD="$(tr -d "\r\n" < /run/secrets/db_root_password)"; export MYSQL_PWD; exec mariadb -u root -Ns'
+            stdin: "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '{{ cis_demo_mariadb_database }}';\n"
+          no_log: true
+          register: mariadb_existing_table_count
+          changed_when: false
+
+        - name: Verify backup before modifying non-empty database schema
+          ansible.builtin.command:
+            argv:
+              - "{{ cis_demo_config_dir }}/bin/db-backup-restore.sh"
+              - --mode
+              - backup-verify
+              - --container
+              - "{{ cis_demo_mariadb_name }}"
+              - --database
+              - "{{ cis_demo_mariadb_database }}"
+              - --backup-dir
+              - "{{ cis_demo_backup_dir }}"
+          register: mariadb_schema_backup
+          when:
+            - (mariadb_existing_table_count.stdout | trim | int) > 0
+            - not (mariadb_backup_verified_this_run | default(false) | bool)
+            - cis_demo_db_backup_required | bool
+
+        - name: Validate schema pre-change backup result
+          ansible.builtin.assert:
+            that:
+              - "'RESTORE_VERIFY=PASS' in mariadb_schema_backup.stdout"
+          when:
+            - (mariadb_existing_table_count.stdout | trim | int) > 0
+            - not (mariadb_backup_verified_this_run | default(false) | bool)
+            - cis_demo_db_backup_required | bool
+
+        - name: Record schema pre-change backup verification
+          ansible.builtin.set_fact:
+            mariadb_backup_verified_this_run: true
+          when:
+            - (mariadb_existing_table_count.stdout | trim | int) > 0
+            - not (mariadb_backup_verified_this_run | default(false) | bool)
+            - cis_demo_db_backup_required | bool
+
+        - name: Create cis_demo_state table and persist verification marker
+          ansible.builtin.command:
+            argv:
+              - docker
+              - exec
+              - -i
+              - "{{ cis_demo_mariadb_name }}"
+              - sh
+              - -eu
+              - -c
+              - 'MYSQL_PWD="$(tr -d "\r\n" < /run/secrets/db_password)"; export MYSQL_PWD; exec mariadb --protocol=tcp -h "$1" -P "$2" -u "$3" "$4"'
+              - sh
+              - "{{ cis_demo_mariadb_address }}"
+              - "{{ cis_demo_mariadb_port | string }}"
+              - "{{ cis_demo_mariadb_user }}"
+              - "{{ cis_demo_mariadb_database }}"
+            stdin: |
+              CREATE TABLE IF NOT EXISTS cis_demo_state (
+                marker_key VARCHAR(64) NOT NULL PRIMARY KEY,
+                marker_value VARCHAR(128) NOT NULL,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+              INSERT INTO cis_demo_state (marker_key, marker_value)
+              VALUES ('{{ cis_demo_state_marker_key }}', '{{ cis_demo_state_marker_value }}')
+              ON DUPLICATE KEY UPDATE marker_value = VALUES(marker_value);
+          no_log: true
+
+        - name: Create and restore-verify baseline MariaDB backup
+          ansible.builtin.command:
+            argv:
+              - "{{ cis_demo_config_dir }}/bin/db-backup-restore.sh"
+              - --mode
+              - backup-verify
+              - --container
+              - "{{ cis_demo_mariadb_name }}"
+              - --database
+              - "{{ cis_demo_mariadb_database }}"
+              - --backup-dir
+              - "{{ cis_demo_backup_dir }}"
+          register: mariadb_baseline_backup
+          when:
+            - cis_demo_db_backup_required | bool
+            - not (mariadb_backup_verified_this_run | default(false) | bool)
+
+        - name: Validate baseline MariaDB backup result
+          ansible.builtin.assert:
+            that:
+              - "'RESTORE_VERIFY=PASS' in mariadb_baseline_backup.stdout"
+          when:
+            - cis_demo_db_backup_required | bool
+            - not (mariadb_backup_verified_this_run | default(false) | bool)
+
+        - name: Record baseline backup verification
+          ansible.builtin.set_fact:
+            mariadb_backup_verified_this_run: true
+          when:
+            - cis_demo_db_backup_required | bool
+            - not (mariadb_backup_verified_this_run | default(false) | bool)
+
+    - name: Check existing WordPress container
+      ansible.builtin.command:
+        argv:
+          - docker
+          - ps
+          - -a
+          - --filter
+          - "name=^/{{ cis_demo_wordpress_name }}$"
+          - --quiet
+      register: wp_container
+      changed_when: false
+
+    - name: Set WordPress existence fact
+      ansible.builtin.set_fact:
+        wp_exists: "{{ (wp_container.stdout | trim) != '' }}"
+
+    - name: Inspect existing WordPress container
+      ansible.builtin.command:
+        argv:
+          - docker
+          - inspect
+          - "{{ cis_demo_wordpress_name }}"
+      register: wp_inspect
+      changed_when: false
+      when: wp_exists
+
+    - name: Evaluate existing WordPress container configuration
+      ansible.builtin.set_fact:
+        wp_info: "{{ wp_inspect.stdout | from_json | first }}"
+        wp_env_list: "{{ (wp_inspect.stdout | from_json | first).Config.Env | default([]) }}"
+      when: wp_exists
+
+    - name: Check whether existing WordPress container matches expected hardening
+      ansible.builtin.set_fact:
+        wp_config_matches: >-
+          {{
+            wp_info.HostConfig.NetworkMode == 'host' and
+            wp_info.HostConfig.RestartPolicy.Name == 'unless-stopped' and
+            wp_info.HostConfig.LogConfig.Type == 'journald' and
+            (wp_info.HostConfig.LogConfig.Config.tag | default('')) == cis_demo_wordpress_name and
+            wp_info.Config.Image == cis_demo_wordpress_image and
+            (wp_info.Mounts | selectattr('Type', 'equalto', 'volume') | selectattr('Name', 'equalto', cis_demo_wordpress_volume) | selectattr('Destination', 'equalto', '/var/www/html') | list | length) == 1 and
+            (wp_info.Mounts | selectattr('Source', 'equalto', cis_demo_config_dir + '/wordpress/ports.conf') | selectattr('Destination', 'equalto', '/etc/apache2/ports.conf') | selectattr('RW', 'equalto', false) | list | length) == 1 and
+            (wp_info.Mounts | selectattr('Source', 'equalto', cis_demo_config_dir + '/wordpress/000-default.conf') | selectattr('Destination', 'equalto', '/etc/apache2/sites-available/000-default.conf') | selectattr('RW', 'equalto', false) | list | length) == 1 and
+            (wp_info.Mounts | selectattr('Source', 'equalto', cis_demo_config_dir + '/wordpress/cis-health.php') | selectattr('Destination', 'equalto', '/etc/cis-demo/cis-health.php') | selectattr('RW', 'equalto', false) | list | length) == 1 and
+            (wp_info.Mounts | selectattr('Source', 'equalto', cis_demo_config_dir + '/wordpress-secrets/db_password') | selectattr('Destination', 'equalto', '/run/secrets/wp_db_password') | selectattr('RW', 'equalto', false) | list | length) == 1 and
+            (wp_env_list | select('match', '^WORDPRESS_DB_PASSWORD=') | list | length) == 0
+          }}
+      when: wp_exists
+
+    - name: Determine WordPress recreate requirement
+      ansible.builtin.set_fact:
+        wp_needs_recreate: "{{ wp_exists and not (wp_config_matches | default(false) | bool) }}"
+
+    - name: Require explicit approval before recreating existing WordPress container
+      ansible.builtin.assert:
+        that:
+          - cis_demo_allow_wordpress_recreate | bool
+        fail_msg: >-
+          Existing WordPress container {{ cis_demo_wordpress_name }} differs from expected configuration.
+          Refusing to recreate without -e cis_demo_allow_wordpress_recreate=true (volumes are never deleted).
+      when: wp_needs_recreate | bool
+
+    - name: Stop WordPress container before approved recreate
+      ansible.builtin.command:
+        argv:
+          - docker
+          - stop
+          - "{{ cis_demo_wordpress_name }}"
+      when:
+        - wp_needs_recreate | bool
+        - wp_info.State.Running
+
+    - name: Remove WordPress container before recreate while preserving volume
+      ansible.builtin.command:
+        argv:
+          - docker
+          - rm
+          - "{{ cis_demo_wordpress_name }}"
+      when: wp_needs_recreate | bool
+
+    - name: Create WordPress container on host loopback with persistent volume
+      ansible.builtin.command:
+        argv:
+          - docker
+          - run
+          - -d
+          - --name
+          - "{{ cis_demo_wordpress_name }}"
+          - --network
+          - host
+          - --restart
+          - unless-stopped
+          - --memory
+          - "{{ cis_demo_wordpress_memory_limit }}"
+          - --log-driver
+          - journald
+          - --log-opt
+          - "tag={{ cis_demo_wordpress_name }}"
+          - -e
+          - "WORDPRESS_DB_HOST={{ cis_demo_mariadb_address }}:{{ cis_demo_mariadb_port }}"
+          - -e
+          - "WORDPRESS_DB_NAME={{ cis_demo_mariadb_database }}"
+          - -e
+          - "WORDPRESS_DB_USER={{ cis_demo_mariadb_user }}"
+          - -e
+          - "WORDPRESS_DB_PASSWORD_FILE=/run/secrets/wp_db_password"
+          - -e
+          - "WORDPRESS_TABLE_PREFIX={{ cis_demo_wordpress_table_prefix }}"
+          - --mount
+          - "type=volume,source={{ cis_demo_wordpress_volume }},target=/var/www/html"
+          - --mount
+          - "type=bind,source={{ cis_demo_config_dir }}/wordpress/ports.conf,target=/etc/apache2/ports.conf,readonly"
+          - --mount
+          - "type=bind,source={{ cis_demo_config_dir }}/wordpress/000-default.conf,target=/etc/apache2/sites-available/000-default.conf,readonly"
+          - --mount
+          - "type=bind,source={{ cis_demo_config_dir }}/wordpress/cis-health.php,target=/etc/cis-demo/cis-health.php,readonly"
+          - --mount
+          - "type=bind,source={{ cis_demo_config_dir }}/wordpress-secrets/db_password,target=/run/secrets/wp_db_password,readonly"
+          - "{{ cis_demo_wordpress_image }}"
+      when: (not wp_exists) or (wp_needs_recreate | bool)
+
+    - name: Start existing WordPress container if stopped
+      ansible.builtin.command:
+        argv:
+          - docker
+          - start
+          - "{{ cis_demo_wordpress_name }}"
+      when:
+        - wp_exists
+        - not (wp_needs_recreate | bool)
+        - not wp_info.State.Running
+
+    - name: Restart existing WordPress container after configuration change
+      ansible.builtin.command:
+        argv:
+          - docker
+          - restart
+          - "{{ cis_demo_wordpress_name }}"
+      when:
+        - wp_exists
+        - not (wp_needs_recreate | bool)
+        - wp_info.State.Running
+        - wp_ports_config_result.changed or wp_site_config_result.changed or wp_health_config_result.changed
+
+    - name: Verify WordPress DB health endpoint over loopback
+      ansible.builtin.uri:
+        url: "http://{{ cis_demo_wordpress_address }}:{{ cis_demo_wordpress_port }}/cis-health.php"
+        status_code: 200
+        use_proxy: false
+        return_content: true
+      register: wp_health_result
+      until: wp_health_result.status | default(0) == 200
+      retries: 20
+      delay: 3
+      changed_when: false
+
+    - name: Parse WordPress health endpoint JSON
+      ansible.builtin.set_fact:
+        wp_health_json: "{{ wp_health_result.content | from_json }}"
+
+    - name: Validate WordPress DB health payload
+      ansible.builtin.assert:
+        that:
+          - wp_health_json.status == 'ok'
+          - wp_health_json.db_connected | bool
+          - wp_health_json.database == cis_demo_mariadb_database
+          - (wp_health_json.db_port | int) == (cis_demo_mariadb_port | int)
+          - wp_health_json.persisted_marker_present | bool
+          - wp_health_json.persisted_marker == cis_demo_state_marker_value
+        fail_msg: "WordPress DB health verification failed: {{ wp_health_json }}"
+
+    - name: Verify WordPress listens on loopback only
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import subprocess
+            import sys
+
+            expected_addr, expected_port = sys.argv[1:3]
+            out = subprocess.check_output(["ss", "-ltnH"], text=True)
+            found = []
+            for line in out.splitlines():
+                cols = line.split()
+                if len(cols) >= 4 and ":" in cols[3]:
+                    addr, port = cols[3].rsplit(":", 1)
+                    if port == expected_port:
+                        found.append(addr)
+            if not found:
+                sys.stderr.write(f"No TCP listener found on port {expected_port}\n")
+                sys.exit(1)
+            bad = [a for a in found if a != expected_addr]
+            if bad:
+                sys.stderr.write(f"Non-loopback listener(s) on port {expected_port}: {bad}\n")
+                sys.exit(1)
+            print(f"OK {expected_addr}:{expected_port}")
+          - "{{ cis_demo_wordpress_address }}"
+          - "{{ cis_demo_wordpress_port | string }}"
+      changed_when: false
+
+    - name: Initialize only a fresh WordPress site after a verified backup
+      ansible.builtin.script:
+        cmd: >-
+          initialize-wordpress.sh {{ cis_demo_wordpress_name | quote }}
+          {{ cis_demo_mariadb_name | quote }} {{ cis_demo_mariadb_database | quote }}
+          {{ cis_demo_config_dir | quote }} {{ cis_demo_backup_dir | quote }}
+          {{ cis_demo_wordpress_port | int }}
+        executable: /bin/bash
+      register: wp_setup
+      changed_when: "'Site initialized' in wp_setup.stdout"
+      no_log: true
+
+    - name: Verify WordPress HTTP endpoint
+      ansible.builtin.uri:
+        url: "http://{{ cis_demo_wordpress_address }}:{{ cis_demo_wordpress_port }}/"
+        status_code: 200
+        follow_redirects: safe
+        use_proxy: false
+        return_content: true
+      register: wp_http_result
+      until: wp_http_result.status | default(0) == 200
+      retries: 10
+      delay: 3
+      changed_when: false
+
+    - name: Validate WordPress HTTP body contains no database error
+      ansible.builtin.assert:
+        that:
+          - "'Error establishing a database connection' not in wp_http_result.content"
+          - "'wp-admin/install.php' not in wp_http_result.url"
+          - "(cis_demo_wordpress_expected_text | length == 0) or (cis_demo_wordpress_expected_text in wp_http_result.content)"
+        fail_msg: "WordPress HTTP response returned unexpected content or DB error."
+
+    - name: Collect post-deployment resource telemetry and image digests
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json
+            import os
+            import subprocess
+            import sys
+
+            nginx_name, mdb_name, wp_name, disk_target = sys.argv[1:5]
+            mem = {}
+            with open("/proc/meminfo", "r", encoding="utf-8") as fh:
+                for line in fh:
+                    parts = line.split()
+                    if len(parts) >= 2:
+                        mem[parts[0].rstrip(":")] = int(parts[1]) // 1024
+            st = os.statvfs(disk_target)
+            disk_free_mb = (st.f_bavail * st.f_frsize) // (1024 * 1024)
+            ip_forward = "unknown"
+            if os.path.exists("/proc/sys/net/ipv4/ip_forward"):
+                with open("/proc/sys/net/ipv4/ip_forward", "r", encoding="utf-8") as fh:
+                    ip_forward = fh.read().strip()
+
+            digests = {}
+            for cname in (nginx_name, mdb_name, wp_name):
+                c_proc = subprocess.run(
+                    ["docker", "inspect", cname],
+                    capture_output=True, text=True, check=False,
+                )
+                img_id = ""
+                if c_proc.returncode == 0:
+                    try:
+                        c_data = json.loads(c_proc.stdout)
+                        img_id = c_data[0].get("Image", "") if c_data else ""
+                    except Exception:
+                        img_id = ""
+                if img_id:
+                    i_proc = subprocess.run(
+                        ["docker", "image", "inspect", img_id],
+                        capture_output=True, text=True, check=False,
+                    )
+                    try:
+                        i_data = json.loads(i_proc.stdout) if i_proc.returncode == 0 else []
+                        digests[cname] = i_data[0].get("RepoDigests", []) if i_data else [img_id]
+                    except Exception:
+                        digests[cname] = [img_id]
+                else:
+                    digests[cname] = []
+
+            print(json.dumps({
+                "ram_total_mb": mem.get("MemTotal", 0),
+                "ram_available_mb": mem.get("MemAvailable", 0),
+                "disk_free_mb": disk_free_mb,
+                "ip_forward": ip_forward,
+                "image_digests": digests,
+            }))
+          - "{{ cis_nginx_name }}"
+          - "{{ cis_demo_mariadb_name }}"
+          - "{{ cis_demo_wordpress_name }}"
+          - "{{ cis_demo_preflight.disk_target }}"
+      register: demo_post_telemetry_raw
+      changed_when: false
+
+    - name: Parse post-deployment telemetry
+      ansible.builtin.set_fact:
+        cis_demo_post_telemetry: "{{ demo_post_telemetry_raw.stdout | from_json }}"
+
+    - name: Display demo stack deployment summary
+      ansible.builtin.debug:
+        msg:
+          - "Nginx demo URL: http://{{ cis_nginx_address }}:{{ cis_nginx_port }}/"
+          - "WordPress demo URL: http://{{ cis_demo_wordpress_address }}:{{ cis_demo_wordpress_port }}/"
+          - "WordPress health URL: http://{{ cis_demo_wordpress_address }}:{{ cis_demo_wordpress_port }}/cis-health.php"
+          - "MariaDB loopback: {{ cis_demo_mariadb_address }}:{{ cis_demo_mariadb_port }} (db={{ cis_demo_mariadb_database }}, volume={{ cis_demo_mariadb_volume }})"
+          - "WordPress volume: {{ cis_demo_wordpress_volume }}"
+          - "Backup verified this run: {{ mariadb_backup_verified_this_run | default(false) | bool }}"
+          - "RAM available before/after: {{ cis_demo_preflight.ram_available_mb }} -> {{ cis_demo_post_telemetry.ram_available_mb }} MiB"
+          - "Disk free before/after ({{ cis_demo_preflight.disk_target }}): {{ cis_demo_preflight.disk_free_mb }} -> {{ cis_demo_post_telemetry.disk_free_mb }} MiB"
+          - "Kernel net.ipv4.ip_forward: {{ cis_demo_post_telemetry.ip_forward }}"
+          - "Image digests: {{ cis_demo_post_telemetry.image_digests }}"

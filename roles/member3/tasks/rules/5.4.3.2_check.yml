@@ -24,5 +24,5 @@
          or cis_check_result.stderr | default('') | trim
          or cis_check_result.msg | default('No output') }}
 
-    cis_rule_expected: "TMOUT=1-900, Readonly=true, Export=true"
+    cis_rule_expected: "TMOUT=1-900, Readonly=true, Export=true, POSIX=true"
     cis_rule_default: "N/A"

@@ -1,51 +1,16 @@
-
 ---
-- name: "3.3.1.2 | Check runtime configuration"
-  ansible.builtin.command:
-    cmd: sysctl net.ipv4.conf.all.forwarding
-  register: rule_3_3_1_2_runtime
-  changed_when: false
-  failed_when: false
-
-- name: "3.3.1.2 | Check persistent configuration"
+- name: "3.3.1.2 | Check runtime and persistent configuration"
   ansible.builtin.script:
     cmd: "{{ role_path }}/files/audit/3.3.1.2.sh"
     executable: /bin/bash
+  become: true
   register: rule_3_3_1_2_persistent
   changed_when: false
   failed_when: false
 
-- name: "3.3.1.2 | Extract actual values"
+- name: "3.3.1.2 | Normalize command output"
   ansible.builtin.set_fact:
-    rule_3_3_1_2_runtime_value: >-
-      {{
-        rule_3_3_1_2_runtime.stdout
-        | default('')
-        | regex_findall('net[.]ipv4[.]conf[.]all[.]forwarding\s*=\s*([0-9]+)')
-        | first
-        | default('N/A')
-      }}
-
-    rule_3_3_1_2_persistent_values: >-
-      {{
-        rule_3_3_1_2_persistent.stdout
-        | default('')
-        | regex_findall('net[.]ipv4[.]conf[.]all[.]forwarding\s*=\s*([^\s"]+)')
-        | unique
-        | list
-      }}
-
-- name: "3.3.1.2 | Format persistent values"
-  ansible.builtin.set_fact:
-    rule_3_3_1_2_persistent_value: >-
-      {{
-        rule_3_3_1_2_persistent_values | join(', ')
-        if rule_3_3_1_2_persistent_values | length > 0
-        else 'N/A'
-      }}
-
-- name: "3.3.1.2 | Filter SSH connection messages"
-  ansible.builtin.set_fact:
+    rule_3_3_1_2_stdout: "{{ rule_3_3_1_2_persistent.stdout_lines | default([]) }}"
     rule_3_3_1_2_errors: >-
       {{
         rule_3_3_1_2_persistent.stderr_lines
@@ -55,22 +20,56 @@
         | list
       }}
 
+- name: "3.3.1.2 | Extract actual values"
+  ansible.builtin.set_fact:
+    rule_3_3_1_2_runtime_value: >-
+      {{
+        rule_3_3_1_2_stdout
+        | select('match', '^RUNTIME=') | map('regex_replace', '^RUNTIME=', '') | first
+        | default('N/A')
+        | trim
+      }}
+    rule_3_3_1_2_effective_persistent: >-
+      {{
+        rule_3_3_1_2_stdout
+        | select('match', '^EFFECTIVE_PERSISTENT=') | map('regex_replace', '^EFFECTIVE_PERSISTENT=', '') | first
+        | default('N/A')
+        | trim
+      }}
+    rule_3_3_1_2_conflicts: >-
+      {{
+        rule_3_3_1_2_stdout
+        | select('match', '^CONFLICTS=') | map('regex_replace', '^CONFLICTS=', '') | first
+        | default('none', true)
+        | trim
+      }}
+
+- name: "3.3.1.2 | Format persistent values"
+  ansible.builtin.set_fact:
+    rule_3_3_1_2_persistent_value: >-
+      {{
+        rule_3_3_1_2_effective_persistent
+        ~ ' (conflicts: ' ~ rule_3_3_1_2_conflicts ~ ')'
+        if (rule_3_3_1_2_conflicts != 'none' and (rule_3_3_1_2_conflicts | length) > 0)
+        else rule_3_3_1_2_effective_persistent
+      }}
+
 - name: "3.3.1.2 | Evaluate CIS compliance"
   ansible.builtin.set_fact:
     rule_3_3_1_2_status: >-
       {{
         'ERROR'
         if (
-          rule_3_3_1_2_runtime.rc | default(-1) != 0
-          or rule_3_3_1_2_runtime_value == 'N/A'
-          or rule_3_3_1_2_persistent.rc | default(-1) not in [0, 1]
+          rule_3_3_1_2_persistent.rc | default(-1) not in [0, 1]
           or rule_3_3_1_2_errors | length > 0
+          or rule_3_3_1_2_runtime_value == 'N/A'
         )
         else 'PASS'
         if (
-          rule_3_3_1_2_runtime_value | string == '0'
-          and (rule_3_3_1_2_persistent_values
-               | first | default('N/A')) == '0'
+          rule_3_3_1_2_persistent.rc | default(-1) == 0
+          and rule_3_3_1_2_runtime_value | string == '0'
+          and rule_3_3_1_2_effective_persistent | string == '0'
+          and rule_3_3_1_2_conflicts == 'none'
         )
         else 'FAIL'
       }}

@@ -3,6 +3,11 @@
   ansible.builtin.script:
     cmd: "{{ role_path }}/files/audit/6.1.2.9.sh"
     executable: /bin/bash
+  become: true
+  environment:
+    CIS_TLS_TARGET: "{{ member4_tls_target | default('', true) | trim }}"
+    CIS_TLS_PORT: "{{ (member4_tls_port | default(6514, true)) | string | trim }}"
+    CIS_TLS_PEER: "{{ member4_tls_peer | default('', true) | trim }}"
   register: cis_check_result
   changed_when: false
   failed_when: false
@@ -24,5 +29,13 @@
          or cis_check_result.stderr | default('') | trim
          or cis_check_result.msg | default('No output') }}
 
-    cis_rule_expected: "StreamDriver=gtls"
+    cis_rule_expected: >-
+      type=omfwd,
+      target={{ member4_tls_target | default('<configured>', true) }},
+      port={{ member4_tls_port | default(6514, true) }},
+      protocol=tcp,
+      StreamDriver=gtls,
+      StreamDriverMode=1,
+      StreamDriverAuthMode=x509/name,
+      StreamDriverPermittedPeers={{ member4_tls_peer | default('<configured>', true) }}
     cis_rule_default: "N/A"

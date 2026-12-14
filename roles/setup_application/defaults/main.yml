@@ -1,8 +1,58 @@
 ---
 cis_application_setup_approved: false
+cis_application_require_private_host: false
 
 cis_nginx_image: nginx:stable-alpine
 cis_nginx_name: cis-nginx
 cis_nginx_address: "127.0.0.1"
 cis_nginx_port: 8080
 cis_nginx_config_dir: /etc/cis-nginx
+
+# Opt-in WordPress + MariaDB demo stack (host network + loopback only)
+cis_demo_stack_enabled: false
+cis_demo_strict_preflight: false
+cis_demo_config_dir: /etc/cis-demo
+cis_demo_backup_dir: /var/backups/cis-demo
+
+# Host resource thresholds (MiB, calibrated for t3.small)
+cis_demo_min_ram_total_mb: 1500
+cis_demo_min_ram_available_mb: 512
+cis_demo_min_ram_running_mb: 192
+cis_demo_min_disk_free_mb: 3072
+cis_demo_min_disk_running_mb: 1024
+
+# MariaDB container (host network + loopback 127.0.0.1)
+cis_demo_mariadb_image: mariadb:11.4
+cis_demo_mariadb_name: cis-mariadb
+cis_demo_mariadb_address: "127.0.0.1"
+cis_demo_mariadb_port: 13306
+cis_demo_mariadb_volume: cis-demo-mariadb-data
+cis_demo_mariadb_database: cis_demo_wp
+cis_demo_mariadb_user: cis_wp_user
+cis_demo_mariadb_memory_limit: 512m
+cis_demo_mariadb_buffer_pool_size: 128M
+cis_demo_mariadb_max_connections: 50
+
+# WordPress container (host network + loopback 127.0.0.1)
+cis_demo_wordpress_image: wordpress:6-php8.2-apache
+cis_demo_wordpress_name: cis-wordpress
+cis_demo_wordpress_address: "127.0.0.1"
+cis_demo_wordpress_port: 8081
+cis_demo_wordpress_volume: cis-demo-wordpress-data
+cis_demo_wordpress_table_prefix: wp_
+cis_demo_wordpress_memory_limit: 384m
+cis_demo_wordpress_www_gid: "33"
+cis_demo_wordpress_expected_text: "WordPress"
+
+# Runtime secrets (never hardcode real passwords in Git)
+cis_demo_generate_secrets: false
+cis_demo_db_root_password: ""
+cis_demo_db_password: ""
+
+# Database backup and persistence safeguards
+cis_demo_db_backup_required: true
+cis_demo_always_backup: false
+cis_demo_allow_db_recreate: false
+cis_demo_allow_wordpress_recreate: false
+cis_demo_state_marker_key: cis_bootstrap_marker
+cis_demo_state_marker_value: nt542-cis-demo-persisted

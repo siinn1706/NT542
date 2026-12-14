@@ -1,62 +1,90 @@
 ---
-- name: "1.1.1.1 | Check module availability"
+- name: "1.1.1.1 | Run kernel module audit script"
   ansible.builtin.script:
     cmd: "{{ role_path }}/files/audit/1.1.1.1.sh"
     executable: /bin/bash
-  register: cramfs_available
+  register: cramfs_audit_result
   changed_when: false
   failed_when: false
+  check_mode: false
 
-- name: "1.1.1.1 | Check loaded modules"
-  ansible.builtin.command: lsmod
-  register: cramfs_loaded
-  changed_when: false
-  failed_when: false
-
-- name: "1.1.1.1 | Check modprobe configuration"
-  ansible.builtin.command: modprobe --showconfig
-  register: cramfs_config
-  changed_when: false
-  failed_when: false
-
-- name: "1.1.1.1 | Extract actual configuration"
+- name: "1.1.1.1 | Extract module audit state"
   ansible.builtin.set_fact:
+    cramfs_state: >-
+      {{
+        cramfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^STATE=(.*)$')
+        | first | default('error', true) | trim
+      }}
     cramfs_exists: >-
-      {{ 'cramfs exists in' in cramfs_available.stdout | default('') }}
-
+      {{
+        cramfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^EXISTS=(.*)$')
+        | first | default('unknown', true) | trim
+      }}
+    cramfs_builtin: >-
+      {{
+        cramfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^BUILTIN=(.*)$')
+        | first | default('unknown', true) | trim
+      }}
     cramfs_is_loaded: >-
-      {{ cramfs_loaded.stdout_lines | default([])
-         | select('match', '^cramfs\s+')
-         | list | length > 0 }}
-
+      {{
+        cramfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^LOADED=(.*)$')
+        | first | default('unknown', true) | trim
+      }}
+    cramfs_in_use: >-
+      {{
+        cramfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^IN_USE=(.*)$')
+        | first | default('unknown', true) | trim
+      }}
     cramfs_blacklisted: >-
-      {{ cramfs_config.stdout_lines | default([])
-         | select('match', '^blacklist\s+cramfs\s*$')
-         | list | length > 0 }}
-
+      {{
+        cramfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^BLACKLISTED=(.*)$')
+        | first | default('unknown', true) | trim
+      }}
     cramfs_install_blocked: >-
-      {{ cramfs_config.stdout_lines | default([])
-         | select('match', '^install\s+cramfs\s+/bin/(false|true)\s*$')
-         | list | length > 0 }}
+      {{
+        cramfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^INSTALL_BLOCKED=(.*)$')
+        | first | default('unknown', true) | trim
+      }}
+    cramfs_intervention: >-
+      {{
+        cramfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^INTERVENTION=(.*)$')
+        | first | default('unknown', true) | trim
+      }}
+    cramfs_details: >-
+      {{
+        cramfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^DETAILS=(.*)$')
+        | first | default('', true) | trim
+      }}
+    cramfs_errors: >-
+      {{
+        cramfs_audit_result.stderr_lines | default([])
+        | reject('match', '^Shared connection to .* closed[.]$')
+        | reject('match', '^\s*$')
+        | list
+      }}
 
 - name: "1.1.1.1 | Evaluate CIS compliance"
   ansible.builtin.set_fact:
     cramfs_status: >-
       {{
-        'ERROR'
+        'PASS'
         if (
-          cramfs_available.rc | default(-1) != 0
-          or cramfs_loaded.rc | default(-1) != 0
-          or cramfs_config.rc | default(-1) != 0
-        )
-        else 'PASS'
-        if (
-          not cramfs_exists
-          or (
-            not cramfs_is_loaded
-            and cramfs_blacklisted
-            and cramfs_install_blocked
-          )
+          (cramfs_audit_result.rc | default(-1) | int) == 0
+          and cramfs_state in ['absent', 'disabled']
         )
         else 'FAIL'
+        if (
+          (cramfs_audit_result.rc | default(-1) | int) == 1
+          and cramfs_state in ['available', 'loaded', 'in_use', 'builtin']
+        )
+        else 'ERROR'
       }}
