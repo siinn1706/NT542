@@ -38,7 +38,9 @@
       register: rule_4_1_4_fix
       failed_when: false
       changed_when: (rule_4_1_4_fix.rc | default(-1) | int) == 0
-      when: rule_4_1_4_initial_status == 'FAIL'
+      when:
+        - rule_4_1_4_initial_status == 'FAIL'
+        - member2_ufw_outgoing_approved | default(false) | bool
 
     - name: "4.1.4 | Verify after remediation"
       ansible.builtin.include_tasks:
@@ -73,6 +75,11 @@
         cis_remediation_rule_id: "4.1.4"
         cis_remediation_rule_name: "Ensure ufw outgoing default is configured"
         cis_remediation_initial_status: "{{ rule_4_1_4_initial_status | default('ERROR') }}"
+        cis_remediation_skip_reason: >-
+          {{ 'not_approved'
+             if (rule_4_1_4_initial_status | default('ERROR')) == 'FAIL'
+                and not (member2_ufw_outgoing_approved | default(false) | bool)
+             else '' }}
         cis_remediation_final_status: "{{ rule_4_1_4_status | default('ERROR') }}"
         cis_remediation_fix_result: "{{ rule_4_1_4_fix | default({}) }}"
         cis_remediation_post_verify_required: true

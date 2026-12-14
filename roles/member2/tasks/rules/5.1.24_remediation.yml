@@ -40,7 +40,9 @@
       register: rule_5_1_24_fix
       failed_when: false
       changed_when: (rule_5_1_24_fix.rc | default(-1) | int) == 0
-      when: rule_5_1_24_initial_status == 'FAIL'
+      when:
+        - rule_5_1_24_initial_status == 'FAIL'
+        - member2_sshd_listen_approved | default(false) | bool
 
     - name: "5.1.24 | Verify after remediation"
       ansible.builtin.include_tasks:
@@ -75,6 +77,11 @@
         cis_remediation_rule_id: "5.1.24"
         cis_remediation_rule_name: "Ensure sshd ListenAddress is configured"
         cis_remediation_initial_status: "{{ rule_5_1_24_initial_status | default('ERROR') }}"
+        cis_remediation_skip_reason: >-
+          {{ 'not_approved'
+             if (rule_5_1_24_initial_status | default('ERROR')) == 'FAIL'
+                and not (member2_sshd_listen_approved | default(false) | bool)
+             else '' }}
         cis_remediation_final_status: "{{ rule_5_1_24_status | default('ERROR') }}"
         cis_remediation_fix_result: "{{ rule_5_1_24_fix | default({}) }}"
         cis_remediation_post_verify_required: true

@@ -1,9 +1,0 @@
----
-- name: Check CIS 1.2.1.2
-  ansible.builtin.include_tasks:
-    file: 1.2.1.2_check.yml
-
-- name: Report CIS 1.2.1.2
-  ansible.builtin.include_role:
-    name: common
-    tasks_from: report
