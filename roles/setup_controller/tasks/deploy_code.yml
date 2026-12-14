@@ -41,9 +41,14 @@
           - playbooks/audit.yml
           - playbooks/remediation.yml
           - playbooks/re_audit.yml
+          - playbooks/evidence.yml
+          - playbooks/manual_remediation.yml
           - callback_plugins/cis_report.py
+          - controls.csv
           - scripts/init_manual_results.py
           - scripts/cis_controller_commands.sh
+          - scripts/manual.py
+          - scripts/dashboard.py
       delegate_to: localhost
       become: false
 
