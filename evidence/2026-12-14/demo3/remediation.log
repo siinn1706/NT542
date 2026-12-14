@@ -1,0 +1,35 @@
+
+========== CIS Benchmark Remediation ==========
+[SKIP] 1.1.1.1 Ensure cramfs kernel module is not available | Status=ALREADY_COMPLIANT | Reason=already_compliant | Initial=PASS | Final=PASS | RC=N/A
+[SKIP] 1.1.1.2 Ensure freevxfs kernel module is not available | Status=ALREADY_COMPLIANT | Reason=already_compliant | Initial=PASS | Final=PASS | RC=N/A | Intervention=none | Detail=Module freevxfs is unloaded, blacklisted, and install-blocked
+[SKIP] 1.1.1.3 Ensure hfs kernel module is not available | Status=ALREADY_COMPLIANT | Reason=already_compliant | Initial=PASS | Final=PASS | RC=N/A | Intervention=none | Detail=Module hfs is unloaded, blacklisted, and install-blocked
+[FIXED] 1.2.1.4 Ensure access to /etc/apt/trusted.gpg.d directory is configured | Status=FIXED | Reason=verified_compliant | Initial=FAIL | Final=PASS | RC=0
+[FIXED] 1.5.2 Ensure fs.protected_symlinks is configured | Status=FIXED | Reason=verified_compliant | Initial=FAIL | Final=PASS | RC=0 | Runtime=1 | Persistent=1 | Detail=fs.protected_symlinks runtime=1, effective_persistent=1 (/usr/lib/sysctl.d/99-protect-links.conf)
+[FIXED] 5.4.3.1 Ensure nologin is not listed in /etc/shells | Status=FIXED | Reason=verified_compliant | nologin=absent | Removed nologin entries from /etc/shells (backup: /var/backups/cis-member3/cis-20261214T124713Z-14912-21598/etc_shells) Shared connection to 172.31.37.96 closed.
+[FIXED] 5.4.3.2 Ensure default user shell timeout is configured | Status=FIXED | Reason=verified_compliant | File=/etc/profile.d/50-tmout.sh, TMOUT=900, Readonly=true, Export=true | Configured /etc/profile.d/50-tmout.sh with POSIX TMOUT=900 (backup: /var/backups/cis-member3/cis-20261214T124713Z-14912-21598) Shared connection to 172.31.37.96 closed.
+[SKIP] 7.1.1 Ensure access to /etc/passwd is configured | Status=ALREADY_COMPLIANT | Reason=already_compliant | Mode=644, UID=0, GID=0 |
+[SKIP] 7.1.2 Ensure access to /etc/passwd- is configured | Status=ALREADY_COMPLIANT | Reason=already_compliant | Mode=644, UID=0, GID=0 |
+[FIXED] 7.1.3 Ensure access to /etc/group is configured | Status=FIXED | Reason=verified_compliant | Mode=644, UID=0, GID=0 | Updated /etc/group: Mode=664->644, UID=0->0, GID=988->0 (backup: /var/backups/cis-member3/cis-20261214T124713Z-14912-21598) Shared connection to 172.31.37.96 closed.
+[SKIP] 6.1.1.1.1 Ensure journald service is active | Status=ALREADY_COMPLIANT | Reason=already_compliant | Service=active |
+[SKIP] 6.1.2.1 Ensure rsyslog is installed | Status=ALREADY_COMPLIANT | Reason=already_compliant | Package=rsyslog, Installed=True |
+[FIXED] 6.1.2.2 Ensure rsyslog service is enabled and active | Status=FIXED | Reason=verified_compliant | Enabled=enabled, Active=active | Created symlink /etc/systemd/system/syslog.service -> /usr/lib/systemd/system/rsyslog.service. Created symlink /etc/systemd/system/multi-user.target.wants/rsyslog.service -> /usr/lib/systemd/system/rsyslog.service. Enabled=enabled, Active=active Shared connection to 172.31.37.96 closed.
+[SKIP] 6.1.2.8 Ensure rsyslog-gnutls is installed | Status=ALREADY_COMPLIANT | Reason=already_compliant | Package=rsyslog-gnutls, Installed=True |
+[SKIP] 6.1.2.9 Ensure rsyslog forwarding uses gtls | Status=ALREADY_COMPLIANT | Reason=already_compliant | Config=PASS, RuntimeDelivery=UNVERIFIED, Target=172.31.43.54:6514, Protocol=tcp, StreamDriver=gtls, StreamDriverMode=1, StreamDriverAuthMode=x509/name, PermittedPeers=cis-controller, Source=/etc/rsyslog.d/60-cis-tls-forward.conf:8 |
+[FIXED] 3.3.1.1 Ensure net.ipv4.ip_forward is configured | Status=FIXED | Reason=verified_compliant | Initial=FAIL | Final=PASS | RC=0
+[SKIP] 3.3.1.2 Ensure net.ipv4.conf.all.forwarding is configured | Status=ALREADY_COMPLIANT | Reason=already_compliant | Initial=PASS | Final=PASS | RC=N/A
+[FIXED] 3.3.1.3 Ensure net.ipv4.conf.default.forwarding is configured | Status=FIXED | Reason=verified_compliant | Initial=FAIL | Final=PASS | RC=0
+[SKIP] 4.1.4 Ensure ufw outgoing default is configured | Status=ALREADY_COMPLIANT | Reason=already_compliant | Initial=PASS | Final=PASS | RC=N/A
+[SKIP] 5.1.24 Ensure sshd ListenAddress is configured | Status=ALREADY_COMPLIANT | Reason=already_compliant | Initial=PASS | Final=PASS | RC=N/A | SSH_CONFIRM_RC=N/A | SSH_CONFIRM_STDERR=N/A | STDOUT=N/A | STDERR=N/A
+
+========== REMEDIATION SUMMARY ==========
+Run ID: cis-20261214T124713Z-14912-21598
+Action: remediation
+Host: cis-victim
+Total: 20
+FIXED: 8
+ALREADY_COMPLIANT: 12
+SKIPPED: 0
+SKIP (legacy): 12
+FAILED: 0
+ERROR: 0
+Complete: true

@@ -1,0 +1,1 @@
+{"host": "cis-victim", "ip": "172.31.37.96", "run": "review-20261214T121843Z", "id": "7.1.13", "sha256": "0b9e529970d4a30241a7ab0f85a72a7448244efbaf964fbd5915cad6f5df1ac1", "status": "PASS", "reason": "20 SUID/SGID files, all owned by packages and unmodified (PKG=20, MODIFIED=0, UNOWNED=0)", "reviewed_at": "2026-12-14T12:21:16.022126+00:00"}

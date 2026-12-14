@@ -1,0 +1,32 @@
+Rule: 7.1.13 - Ensure SUID and SGID files are reviewed
+Host: ip-172-31-37-96
+TimestampUTC: 2026-12-14T12:20:15Z
+Mode: read-only
+ScannedMounts: / /boot /boot/efi /var/lib/docker/rootfs/overlayfs/e65d4e789374ebfdf4609bdbfb3f15baa25c701e20bee0d8b8893302c881e752
+Summary: Total=20, PKG=20, MODIFIED=0, UNOWNED=0
+--- FLAGGED (UNOWNED / MODIFIED) ---
+none
+--- CSV BEGIN ---
+path,mode,owner,group,type,package,status
+"/usr/bin/chage",2755,"root","shadow",SGID,"passwd",PKG
+"/usr/bin/chfn",4755,"root","root",SUID,"passwd",PKG
+"/usr/bin/chsh",4755,"root","root",SUID,"passwd",PKG
+"/usr/bin/crontab",2755,"root","crontab",SGID,"cron",PKG
+"/usr/bin/expiry",2755,"root","shadow",SGID,"passwd",PKG
+"/usr/bin/fusermount3",4755,"root","root",SUID,"fuse3",PKG
+"/usr/bin/gpasswd",4755,"root","root",SUID,"passwd",PKG
+"/usr/bin/mount",4755,"root","root",SUID,"mount",PKG
+"/usr/bin/newgrp",4755,"root","root",SUID,"login",PKG
+"/usr/bin/passwd",4755,"root","root",SUID,"passwd",PKG
+"/usr/bin/ssh-agent",2755,"root","_ssh",SGID,"openssh-client",PKG
+"/usr/bin/su",4755,"root","root",SUID,"util-linux",PKG
+"/usr/bin/sudo",4755,"root","root",SUID,"sudo",PKG
+"/usr/bin/umount",4755,"root","root",SUID,"mount",PKG
+"/usr/lib/dbus-1.0/dbus-daemon-launch-helper",4754,"root","messagebus",SUID,"dbus",PKG
+"/usr/lib/openssh/ssh-keysign",4755,"root","root",SUID,"openssh-client",PKG
+"/usr/lib/polkit-1/polkit-agent-helper-1",4755,"root","root",SUID,"polkitd",PKG
+"/usr/lib/x86_64-linux-gnu/utempter/utempter",2755,"root","utmp",SGID,"libutempter0:amd64",PKG
+"/usr/sbin/pam_extrausers_chkpwd",2755,"root","shadow",SGID,"libpam-modules-bin",PKG
+"/usr/sbin/unix_chkpwd",2755,"root","shadow",SGID,"libpam-modules-bin",PKG
+--- CSV END ---
+[MANUAL] Review CSV above; UNOWNED/MODIFIED entries require human justification or manual bit removal (read-only collector; no files modified)

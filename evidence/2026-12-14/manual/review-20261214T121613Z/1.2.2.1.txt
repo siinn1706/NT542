@@ -1,0 +1,23 @@
+Mon Dec 14 12:17:39 UTC 2026
+-rw-r--r-- 1 root root 126127 Dec 14 04:18 /var/lib/apt/lists/security.ubuntu.com_ubuntu_dists_noble-security_InRelease
+-rw-r--r-- 1 root root 126173 Dec 14 01:31 /var/lib/apt/lists/us-east-1.ec2.archive.ubuntu.com_ubuntu_dists_noble-backports_InRelease
+-rw-r--r-- 1 root root 126125 Dec 14 01:30 /var/lib/apt/lists/us-east-1.ec2.archive.ubuntu.com_ubuntu_dists_noble-updates_InRelease
+-rw-r--r-- 1 root root 255850 Apr 25  2024 /var/lib/apt/lists/us-east-1.ec2.archive.ubuntu.com_ubuntu_dists_noble_InRelease
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Calculating upgrade...
+The following packages will be upgraded:
+  gcc-14-base libarchive13t64 libgcc-s1 libstdc++6
+4 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+Inst gcc-14-base [14.2.0-4ubuntu2~24.04.1] (14.2.0-4ubuntu2~24.04.2 Ubuntu:24.04/noble-security [amd64]) [libstdc++6:amd64 libgcc-s1:amd64 ]
+Conf gcc-14-base (14.2.0-4ubuntu2~24.04.2 Ubuntu:24.04/noble-security [amd64]) [libstdc++6:amd64 libgcc-s1:amd64 ]
+Inst libstdc++6 [14.2.0-4ubuntu2~24.04.1] (14.2.0-4ubuntu2~24.04.2 Ubuntu:24.04/noble-security [amd64]) [libgcc-s1:amd64 ]
+Conf libstdc++6 (14.2.0-4ubuntu2~24.04.2 Ubuntu:24.04/noble-security [amd64]) [libgcc-s1:amd64 ]
+Inst libgcc-s1 [14.2.0-4ubuntu2~24.04.1] (14.2.0-4ubuntu2~24.04.2 Ubuntu:24.04/noble-security [amd64])
+Conf libgcc-s1 (14.2.0-4ubuntu2~24.04.2 Ubuntu:24.04/noble-security [amd64])
+Inst libarchive13t64 [3.7.2-2ubuntu0.9] (3.7.2-2ubuntu0.10 Ubuntu:24.04/noble-security [amd64])
+Conf libarchive13t64 (3.7.2-2ubuntu0.10 Ubuntu:24.04/noble-security [amd64])
+apparmor	4.0.1really4.0.1-0ubuntu0.24.04.9
+auditd	1:3.1.2-2.1ubuntu0.1
+ufw	0.36.2-6

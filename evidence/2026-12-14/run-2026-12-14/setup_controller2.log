@@ -1,0 +1,52 @@
+
+PLAY [Setup CIS Benchmark Controller] ******************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [cis-controller]
+
+TASK [setup_controller : Install controller system packages] *******************
+ok: [cis-controller]
+
+TASK [setup_controller : Create virtual environment directory] *****************
+ok: [cis-controller]
+
+TASK [setup_controller : Install Ansible Core in virtual environment] **********
+ok: [cis-controller]
+
+TASK [setup_controller : Create project directory] *****************************
+ok: [cis-controller]
+
+TASK [setup_controller : Verify Ansible installation] **************************
+ok: [cis-controller]
+
+TASK [setup_controller : Display Ansible version] ******************************
+ok: [cis-controller] => {
+    "msg": [
+        "ansible [core 2.17.14]",
+        "  config file = None",
+        "  configured module search path = ['/home/ubuntu/.ansible/plugins/modules', '/usr/share/ansible/plugins/modules']",
+        "  ansible python module location = /home/ubuntu/.venvs/ansible/lib/python3.12/site-packages/ansible",
+        "  ansible collection location = /home/ubuntu/.ansible/collections:/usr/share/ansible/collections",
+        "  executable location = /home/ubuntu/.venvs/ansible/bin/ansible",
+        "  python version = 3.12.3 (main, Nov 25 2026, 18:13:16) [GCC 13.3.0] (/home/ubuntu/.venvs/ansible/bin/python3)",
+        "  jinja version = 3.1.6",
+        "  libyaml = True"
+    ]
+}
+
+TASK [setup_controller : Ensure controller SSH directory exists] ***************
+ok: [cis-controller]
+
+TASK [setup_controller : Generate dedicated controller SSH key] ****************
+ok: [cis-controller]
+
+TASK [setup_controller : Read controller public key] ***************************
+ok: [cis-controller]
+
+TASK [setup_controller : Authorize controller SSH key on victim] ***************
+failed: [cis-controller -> cis-victim] (item=cis-victim) => {"ansible_loop_var": "item", "item": "cis-victim", "msg": "Data could not be sent to remote host \"54.197.92.251\". Make sure this host can be reached over ssh: ssh: connect to host 54.197.92.251 port 22: Connection timed out\r\n", "unreachable": true}
+fatal: [cis-controller -> {{ item }}]: UNREACHABLE! => {"changed": false, "msg": "All items completed", "results": [{"ansible_loop_var": "item", "item": "cis-victim", "msg": "Data could not be sent to remote host \"54.197.92.251\". Make sure this host can be reached over ssh: ssh: connect to host 54.197.92.251 port 22: Connection timed out\r\n", "unreachable": true}], "unreachable": true}
+
+PLAY RECAP *********************************************************************
+cis-controller             : ok=10   changed=0    unreachable=1    failed=0    skipped=0    rescued=0    ignored=0   
+

@@ -1,0 +1,33 @@
+[PASS] Controller and Victim validated
+[TARGET] cis-victim (172.31.37.96)
+[ACTION] remediation
+[MEMBER] member4
+[PASS] member1: 2 PENDING manual rules
+[PASS] member2: 2 PENDING manual rules
+[PASS] member3: 2 PENDING manual rules
+[PASS] member4: 2 PENDING manual rules
+[PRESERVED] /home/ubuntu/projects/cis-benchmark-unified/roles/member1/vars/manual_results.cis-victim.172.31.37.96.yml
+[PRESERVED] /home/ubuntu/projects/cis-benchmark-unified/roles/member2/vars/manual_results.cis-victim.172.31.37.96.yml
+[PRESERVED] /home/ubuntu/projects/cis-benchmark-unified/roles/member3/vars/manual_results.cis-victim.172.31.37.96.yml
+[PRESERVED] /home/ubuntu/projects/cis-benchmark-unified/roles/member4/vars/manual_results.cis-victim.172.31.37.96.yml
+[INFO] cis_manual_results_file=manual_results.cis-victim.172.31.37.96.yml
+
+========== CIS Benchmark Remediation ==========
+[SKIP] 6.1.1.1.1 Ensure journald service is active | Status=ALREADY_COMPLIANT | Reason=already_compliant | Service=active |
+[SKIP] 6.1.2.1 Ensure rsyslog is installed | Status=ALREADY_COMPLIANT | Reason=already_compliant | Package=rsyslog, Installed=True |
+[SKIP] 6.1.2.2 Ensure rsyslog service is enabled and active | Status=ALREADY_COMPLIANT | Reason=already_compliant | Enabled=enabled, Active=active |
+[SKIP] 6.1.2.8 Ensure rsyslog-gnutls is installed | Status=ALREADY_COMPLIANT | Reason=already_compliant | Package=rsyslog-gnutls, Installed=True |
+[FIXED] 6.1.2.9 Ensure rsyslog forwarding uses gtls | Status=FIXED | Reason=verified_compliant | Config=PASS, RuntimeDelivery=UNVERIFIED, Target=172.31.43.54:6514, Protocol=tcp, StreamDriver=gtls, StreamDriverMode=1, StreamDriverAuthMode=x509/name, PermittedPeers=cis-controller, Source=/etc/rsyslog.d/60-cis-tls-forward.conf:8 | rsyslogd: version 8.2312.0, config validation run (level 1), master config /etc/rsyslog.conf rsyslogd: End of config validation run. Bye. ConfigStatus=CONFIGURED SyntaxCheck=PASS ServiceStatus=active HandshakeStatus=PASS (Verification=OK) DeliveryStatus=UNVERIFIED (verify end-to-end with verify_application using fresh UUID) Target=172.31.43.54:6514 StreamDriver=gtls StreamDriverMode=1 Authentication=x509/name PermittedPeer=cis-controller Backup=/root/cis-rsyslog-backup.lmEEke Shared connection to 172.31.37.96 closed.
+
+========== REMEDIATION SUMMARY ==========
+Run ID: cis-20261214T092742Z-7800-25027
+Action: remediation
+Host: cis-victim
+Total: 5
+FIXED: 1
+ALREADY_COMPLIANT: 4
+SKIPPED: 0
+SKIP (legacy): 4
+FAILED: 0
+ERROR: 0
+Complete: true

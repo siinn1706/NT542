@@ -1,0 +1,8 @@
+lo               UNKNOWN        ::1/128 
+ens5             UP             fe80::cff:c4ff:fee1:6349/64 
+BOOT_IMAGE=/vmlinuz-7.0.0-1021-aws root=PARTUUID=53101aaa-cdeb-4910-80e9-919fa6e502f6 ro console=tty1 console=ttyS0 nvme_core.io_timeout=4294967295 panic=-1
+/proc/sys/net/ipv6/conf/all/disable_ipv6 0
+/proc/sys/net/ipv6/conf/default/disable_ipv6 0
+/proc/sys/net/ipv6/conf/docker0/disable_ipv6 0
+/proc/sys/net/ipv6/conf/ens5/disable_ipv6 0
+/proc/sys/net/ipv6/conf/lo/disable_ipv6 0

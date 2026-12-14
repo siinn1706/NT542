@@ -1,0 +1,2 @@
+# Evidence must stay byte-identical: manual decisions store the SHA-256 of each file.
+* -text
