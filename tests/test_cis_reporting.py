@@ -138,6 +138,28 @@ class StaticContractTests(unittest.TestCase):
                 self.assertIn("'not_approved'", skip_expr)
                 self.assertIn(approval_var, skip_expr)
 
+    def test_controller_deploy_ships_files_used_on_controller(self) -> None:
+        tasks = yaml.safe_load(
+            (REPO_ROOT / "roles" / "setup_controller" / "tasks" / "deploy_code.yml").read_text(encoding="utf-8")
+        )
+        package = next(
+            t for t in tasks[1]["block"] if t.get("name") == "Package CIS source code"
+        )
+        argv = package["ansible.builtin.command"]["argv"]
+        shipped = argv[argv.index("-C") + 2 :]
+        for path in shipped:
+            with self.subTest(path=path):
+                self.assertTrue((REPO_ROOT / path).exists())
+        # validate_members.yml and manual.py read controls.csv on the controller,
+        # and README section 10 runs evidence, manual remediation and manual.py there.
+        for required in (
+            "controls.csv",
+            "playbooks/evidence.yml",
+            "playbooks/manual_remediation.yml",
+            "scripts/manual.py",
+        ):
+            self.assertIn(required, shipped)
+
     def test_special_rule_hooks_preserved(self) -> None:
         txt_414 = (
             REPO_ROOT / "roles" / "member2" / "tasks" / "rules" / "4.1.4_remediation.yml"
