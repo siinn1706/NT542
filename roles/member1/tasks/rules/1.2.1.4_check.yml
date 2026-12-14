@@ -6,23 +6,32 @@
   register: gpg_dir_result
   changed_when: false
   failed_when: false
+  check_mode: false
 
 - name: "1.2.1.4 | Extract actual values"
   ansible.builtin.set_fact:
     gpg_dir_mode: >-
       {{ gpg_dir_result.stdout | default('')
          | regex_findall('Access:\s*\(([0-7]{3,4})/')
-         | first | default('N/A') }}
+         | first | default('N/A', true) }}
 
     gpg_dir_uid: >-
       {{ gpg_dir_result.stdout | default('')
          | regex_findall('Uid:\s*\(\s*([0-9]+)/')
-         | first | default('N/A') }}
+         | first | default('N/A', true) }}
 
     gpg_dir_gid: >-
       {{ gpg_dir_result.stdout | default('')
          | regex_findall('Gid:\s*\(\s*([0-9]+)/')
-         | first | default('N/A') }}
+         | first | default('N/A', true) }}
+
+    gpg_dir_errors: >-
+      {{
+        gpg_dir_result.stderr_lines | default([])
+        | reject('match', '^Shared connection to .* closed[.]$')
+        | reject('match', '^\s*$')
+        | list
+      }}
 
 - name: "1.2.1.4 | Evaluate CIS compliance"
   ansible.builtin.set_fact:
@@ -30,17 +39,16 @@
       {{
         'ERROR'
         if (
-          gpg_dir_result.rc | default(-1) != 0
+          (gpg_dir_result.rc | default(-1) | int) != 0
           or gpg_dir_mode == 'N/A'
           or gpg_dir_uid == 'N/A'
           or gpg_dir_gid == 'N/A'
         )
         else 'PASS'
         if (
-          gpg_dir_uid | int == 0
-          and gpg_dir_gid | int == 0
-          and gpg_dir_mode | string
-              is match('^0?[0-7][0145][0145]$')
+          (gpg_dir_uid | int) == 0
+          and (gpg_dir_gid | int) == 0
+          and (gpg_dir_mode | string) is match('^0?[0-7][0145][0145]$')
         )
         else 'FAIL'
       }}

@@ -1,0 +1,75 @@
+---
+- name: "1.1.1.2 | Remediate CIS rule"
+  block:
+    - name: "1.1.1.2 | Reset remediation state"
+      ansible.builtin.set_fact:
+        freevxfs_status: "ERROR"
+        freevxfs_initial_status: "ERROR"
+        freevxfs_state: "error"
+        freevxfs_intervention: "unknown"
+        freevxfs_fix: {}
+        freevxfs_fix_stderr: []
+        cis_rule_task_error: false
+        cis_rule_task_error_msg: ""
+
+    - name: "1.1.1.2 | Check before remediation"
+      ansible.builtin.include_tasks:
+        file: 1.1.1.2_check.yml
+
+    - name: "1.1.1.2 | Save initial status"
+      ansible.builtin.set_fact:
+        freevxfs_initial_status: "{{ freevxfs_status | default('ERROR') }}"
+
+    - name: "1.1.1.2 | Execute remediation"
+      ansible.builtin.script:
+        cmd: "{{ role_path }}/files/remediation/1.1.1.2.sh"
+        executable: /bin/bash
+      register: freevxfs_fix
+      failed_when: false
+      changed_when: (freevxfs_fix.rc | default(-1) | int) == 0
+      when: freevxfs_initial_status == 'FAIL'
+
+    - name: "1.1.1.2 | Extract remediation stderr"
+      ansible.builtin.set_fact:
+        freevxfs_fix_stderr: >-
+          {{
+            (freevxfs_fix | default({})).stderr_lines | default([])
+            | reject('match', '^Shared connection to .* closed[.]$')
+            | reject('match', '^\s*$')
+            | list
+          }}
+
+    - name: "1.1.1.2 | Verify after remediation"
+      ansible.builtin.include_tasks:
+        file: 1.1.1.2_check.yml
+      when: freevxfs_initial_status == 'FAIL'
+
+  rescue:
+    - name: "1.1.1.2 | Record unexpected remediation task error"
+      ansible.builtin.set_fact:
+        cis_rule_task_error: true
+        cis_rule_task_error_msg: >-
+          {{
+            (ansible_failed_result | default({})).msg
+            | default('Task failure in 1.1.1.2 remediation')
+          }}
+
+  always:
+    - name: "1.1.1.2 | Record CIS remediation result"
+      ansible.builtin.include_role:
+        name: common
+        tasks_from: report_remediation
+      vars:
+        cis_remediation_rule_id: "1.1.1.2"
+        cis_remediation_rule_name: "Ensure freevxfs kernel module is not available"
+        cis_remediation_initial_status: "{{ freevxfs_initial_status | default('ERROR') }}"
+        cis_remediation_final_status: "{{ freevxfs_status | default('ERROR') }}"
+        cis_remediation_fix_result: "{{ freevxfs_fix | default({}) }}"
+        cis_remediation_task_error: "{{ cis_rule_task_error | default(false) }}"
+        cis_remediation_task_error_msg: "{{ cis_rule_task_error_msg | default('') }}"
+        cis_remediation_details: >-
+          | Initial={{ freevxfs_initial_status | default('ERROR') }}
+          | Final={{ freevxfs_status | default('ERROR') }}
+          | RC={{ (freevxfs_fix | default({})).rc | default('N/A') }}
+          | Intervention={{ freevxfs_intervention | default('unknown') }}
+          | Detail={{ (freevxfs_fix_stderr | default([])) | join('; ') | default(freevxfs_details | default(''), true) }}

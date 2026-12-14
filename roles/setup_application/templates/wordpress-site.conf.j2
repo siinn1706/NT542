@@ -1,0 +1,26 @@
+<VirtualHost {{ cis_demo_wordpress_address }}:{{ cis_demo_wordpress_port }}>
+    ServerName localhost
+    ServerAdmin webmaster@localhost
+    DocumentRoot /var/www/html
+
+    <Directory /var/www/html>
+        Options -Indexes +FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+
+    Alias /cis-health.php /etc/cis-demo/cis-health.php
+
+    <Directory /etc/cis-demo>
+        Options -Indexes
+        AllowOverride None
+        Require local
+    </Directory>
+
+    <Files "/etc/cis-demo/cis-health.php">
+        Require local
+    </Files>
+
+    ErrorLog ${APACHE_LOG_DIR}/error.log
+    CustomLog ${APACHE_LOG_DIR}/access.log combined
+</VirtualHost>

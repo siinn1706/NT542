@@ -12,12 +12,15 @@
     cis_rule_name: "Ensure cramfs kernel module is not available"
     cis_rule_type: "Automated"
     cis_rule_status: "{{ cramfs_status }}"
-
+    cis_rule_reason: "{{ cramfs_errors | join('; ') if cramfs_status == 'ERROR' else cramfs_intervention }}"
     cis_rule_actual: >-
+      State={{ cramfs_state }},
       Exists={{ cramfs_exists }},
+      Builtin={{ cramfs_builtin }},
       Loaded={{ cramfs_is_loaded }},
+      InUse={{ cramfs_in_use }},
       Blacklisted={{ cramfs_blacklisted }},
-      Blocked={{ cramfs_install_blocked }}
-
-    cis_rule_expected: "Absent or unloaded and disabled"
+      Blocked={{ cramfs_install_blocked }},
+      Intervention={{ cramfs_intervention }}
+    cis_rule_expected: "Absent or unloaded, blacklisted, and install-blocked (not built-in or in use)"
     cis_rule_default: "N/A"

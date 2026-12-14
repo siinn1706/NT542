@@ -24,5 +24,5 @@
          or cis_check_result.stderr | default('') | trim
          or cis_check_result.msg | default('No output') }}
 
-    cis_rule_expected: "Mode=644 or more restrictive, UID=0, GID=0"
+    cis_rule_expected: "Absent, or Mode=0644 or more restrictive (no special bits), UID=0, GID=0"
     cis_rule_default: "Mode=644, UID=0, GID=0"

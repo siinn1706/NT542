@@ -18,20 +18,33 @@
         tasks_from: validate_members
 
   tasks:
-    - name: Initialize report
-      ansible.builtin.include_role:
-        name: common
-        tasks_from: init
+    - name: Run CIS audit workflow
+      block:
+        - name: Initialize report
+          ansible.builtin.include_role:
+            name: common
+            tasks_from: init
 
-    - name: Execute member audit
-      ansible.builtin.include_role:
-        name: "{{ cis_member }}"
-        tasks_from: audit
-      loop: "{{ cis_members }}"
-      loop_control:
-        loop_var: cis_member
+        - name: Execute member audit
+          ansible.builtin.include_role:
+            name: "{{ cis_member }}"
+            tasks_from: audit
+          loop: "{{ cis_members }}"
+          loop_control:
+            loop_var: cis_member
 
-    - name: Display audit summary
-      ansible.builtin.include_role:
-        name: common
-        tasks_from: summary
+      rescue:
+        - name: Record unhandled audit failure
+          ansible.builtin.set_fact:
+            cis_run_aborted: true
+            cis_run_error: >-
+              {{
+                (ansible_failed_result | default({})).msg
+                | default('Unhandled audit failure in ' ~ ((ansible_failed_task | default({})).name | default('audit')))
+              }}
+
+      always:
+        - name: Display audit summary
+          ansible.builtin.include_role:
+            name: common
+            tasks_from: summary

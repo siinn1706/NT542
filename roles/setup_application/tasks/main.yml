@@ -6,6 +6,9 @@
       - groups['victim'] | length == 1
       - ansible_distribution == 'Ubuntu'
       - ansible_distribution_version == '24.04'
+      - private_ip is defined
+      - private_ip in ansible_facts.all_ipv4_addresses
+      - (not (cis_application_require_private_host | bool)) or (ansible_host == private_ip)
     fail_msg: "Application deployment is not approved or target is invalid."
 
 - name: Prepare Docker
@@ -13,3 +16,7 @@
 
 - name: Deploy Nginx application
   ansible.builtin.import_tasks: nginx.yml
+
+- name: Deploy optional WordPress and MariaDB demo stack
+  ansible.builtin.include_tasks: demo_stack.yml
+  when: cis_demo_stack_enabled | bool

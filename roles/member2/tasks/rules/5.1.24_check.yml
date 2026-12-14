@@ -1,4 +1,24 @@
 ---
+- name: "5.1.24 | Read active SSH management connection"
+  ansible.builtin.command:
+    cmd: printenv SSH_CONNECTION
+  become: false
+  register: rule_5_1_24_ssh_conn
+  changed_when: false
+  failed_when: false
+
+- name: "5.1.24 | Extract management server IP"
+  ansible.builtin.set_fact:
+    rule_5_1_24_mgmt_local_ip: >-
+      {{
+        (rule_5_1_24_ssh_conn.stdout | default('') | trim).split()[2]
+        if (
+          rule_5_1_24_ssh_conn.rc | default(1) == 0
+          and ((rule_5_1_24_ssh_conn.stdout | default('') | trim).split() | length) >= 3
+        )
+        else ''
+      }}
+
 - name: "5.1.24 | Check sshd ListenAddress"
   ansible.builtin.script:
     cmd: "{{ role_path }}/files/audit/5.1.24.sh"
@@ -9,26 +29,55 @@
       {{ member2_sshd_listen_address | default('') }}
     CIS_SSHD_LISTEN_PORT: >-
       {{ member2_sshd_listen_port | default(22) }}
+    CIS_INVENTORY_PRIVATE_IP: >-
+      {{ private_ip | default('') }}
+    CIS_INVENTORY_ANSIBLE_HOST: >-
+      {{ ansible_host | default('') }}
+    CIS_MGMT_LOCAL_IP: >-
+      {{ rule_5_1_24_mgmt_local_ip | default('') }}
   register: rule_5_1_24_check
   changed_when: false
   failed_when: false
 
+- name: "5.1.24 | Filter stderr messages"
+  ansible.builtin.set_fact:
+    rule_5_1_24_errors: >-
+      {{
+        rule_5_1_24_check.stderr_lines
+        | default([])
+        | reject('match', '^Shared connection to .* closed[.]$')
+        | reject('match', '^\s*$')
+        | list
+      }}
+
 - name: "5.1.24 | Extract actual value"
   ansible.builtin.set_fact:
+    rule_5_1_24_stdout: "{{ rule_5_1_24_check.stdout | default('') | replace('\r', '') | trim }}"
     rule_5_1_24_actual_value: >-
       {{
-        rule_5_1_24_check.stdout
-        | default('')
-        | trim
-        | default('N/A', true)
+        (rule_5_1_24_check.stdout | default('') | replace('\r', '') | trim)
+        if (rule_5_1_24_check.stdout | default('') | replace('\r', '') | trim | length > 0)
+        else (
+          rule_5_1_24_errors | first
+          if (rule_5_1_24_errors | length > 0)
+          else 'N/A'
+        )
       }}
 
 - name: "5.1.24 | Evaluate CIS compliance"
   ansible.builtin.set_fact:
     rule_5_1_24_status: >-
       {{
-        'PASS'
-        if rule_5_1_24_check.rc | default(-1) == 0
+        'ERROR'
+        if (
+          rule_5_1_24_check.rc | default(-1) not in [0, 1]
+          or rule_5_1_24_errors | length > 0
+        )
+        else 'PASS'
+        if (
+          rule_5_1_24_check.rc | default(-1) == 0
+          and (member2_sshd_listen_address | default('') | trim | length > 0)
+        )
         else 'FAIL'
         if rule_5_1_24_check.rc | default(-1) == 1
         else 'ERROR'

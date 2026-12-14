@@ -10,6 +10,7 @@
       - member2
       - member3
       - member4
+    cis_action: remediation
 
   pre_tasks:
     - name: Validate member selection
@@ -18,20 +19,38 @@
         tasks_from: validate_members
 
   tasks:
-    - name: Initialize remediation report
-      ansible.builtin.include_role:
-        name: common
-        tasks_from: init_remediation
+    - name: Run CIS remediation workflow
+      block:
+        - name: Initialize remediation report
+          ansible.builtin.include_role:
+            name: common
+            tasks_from: init_remediation
 
-    - name: Execute member remediation
-      ansible.builtin.include_role:
-        name: "{{ cis_member }}"
-        tasks_from: remediation
-      loop: >-
-        {{
-          ['member1', 'member3', 'member4', 'member2']
-          | select('in', cis_members)
-          | list
-        }}
-      loop_control:
-        loop_var: cis_member
+        - name: Execute member remediation
+          ansible.builtin.include_role:
+            name: "{{ cis_member }}"
+            tasks_from: remediation
+          loop: >-
+            {{
+              ['member1', 'member3', 'member4', 'member2']
+              | select('in', cis_members)
+              | list
+            }}
+          loop_control:
+            loop_var: cis_member
+
+      rescue:
+        - name: Record unhandled remediation failure
+          ansible.builtin.set_fact:
+            cis_run_aborted: true
+            cis_run_error: >-
+              {{
+                (ansible_failed_result | default({})).msg
+                | default('Unhandled remediation failure in ' ~ ((ansible_failed_task | default({})).name | default('remediation')))
+              }}
+
+      always:
+        - name: Display remediation summary
+          ansible.builtin.include_role:
+            name: common
+            tasks_from: summary_remediation

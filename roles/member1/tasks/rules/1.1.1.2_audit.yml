@@ -1,0 +1,26 @@
+---
+- name: "1.1.1.2 | Execute CIS check"
+  ansible.builtin.import_tasks:
+    file: 1.1.1.2_check.yml
+
+- name: "1.1.1.2 | Submit CIS result"
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: report
+  vars:
+    cis_rule_id: "1.1.1.2"
+    cis_rule_name: "Ensure freevxfs kernel module is not available"
+    cis_rule_type: "Automated"
+    cis_rule_status: "{{ freevxfs_status }}"
+    cis_rule_reason: "{{ freevxfs_errors | join('; ') if freevxfs_status == 'ERROR' else freevxfs_intervention }}"
+    cis_rule_actual: >-
+      State={{ freevxfs_state }},
+      Exists={{ freevxfs_exists }},
+      Builtin={{ freevxfs_builtin }},
+      Loaded={{ freevxfs_is_loaded }},
+      InUse={{ freevxfs_in_use }},
+      Blacklisted={{ freevxfs_blacklisted }},
+      Blocked={{ freevxfs_install_blocked }},
+      Intervention={{ freevxfs_intervention }}
+    cis_rule_expected: "Absent or unloaded, blacklisted, and install-blocked (not built-in or in use)"
+    cis_rule_default: "N/A"

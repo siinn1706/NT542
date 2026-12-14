@@ -96,6 +96,8 @@
   ansible.builtin.uri:
     url: "http://{{ cis_nginx_address }}:{{ cis_nginx_port }}/"
     status_code: 200
+    use_proxy: false
+    return_content: true
   register: nginx_http_result
   until: nginx_http_result.status | default(0) == 200
   retries: 5

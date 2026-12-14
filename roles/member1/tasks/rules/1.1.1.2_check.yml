@@ -1,0 +1,90 @@
+---
+- name: "1.1.1.2 | Run kernel module audit script"
+  ansible.builtin.script:
+    cmd: "{{ role_path }}/files/audit/1.1.1.2.sh"
+    executable: /bin/bash
+  register: freevxfs_audit_result
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "1.1.1.2 | Extract module audit state"
+  ansible.builtin.set_fact:
+    freevxfs_state: >-
+      {{
+        freevxfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^STATE=(.*)$')
+        | first | default('error', true) | trim
+      }}
+    freevxfs_exists: >-
+      {{
+        freevxfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^EXISTS=(.*)$')
+        | first | default('unknown', true) | trim
+      }}
+    freevxfs_builtin: >-
+      {{
+        freevxfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^BUILTIN=(.*)$')
+        | first | default('unknown', true) | trim
+      }}
+    freevxfs_is_loaded: >-
+      {{
+        freevxfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^LOADED=(.*)$')
+        | first | default('unknown', true) | trim
+      }}
+    freevxfs_in_use: >-
+      {{
+        freevxfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^IN_USE=(.*)$')
+        | first | default('unknown', true) | trim
+      }}
+    freevxfs_blacklisted: >-
+      {{
+        freevxfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^BLACKLISTED=(.*)$')
+        | first | default('unknown', true) | trim
+      }}
+    freevxfs_install_blocked: >-
+      {{
+        freevxfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^INSTALL_BLOCKED=(.*)$')
+        | first | default('unknown', true) | trim
+      }}
+    freevxfs_intervention: >-
+      {{
+        freevxfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^INTERVENTION=(.*)$')
+        | first | default('unknown', true) | trim
+      }}
+    freevxfs_details: >-
+      {{
+        freevxfs_audit_result.stdout | default('')
+        | regex_findall('(?m)^DETAILS=(.*)$')
+        | first | default('', true) | trim
+      }}
+    freevxfs_errors: >-
+      {{
+        freevxfs_audit_result.stderr_lines | default([])
+        | reject('match', '^Shared connection to .* closed[.]$')
+        | reject('match', '^\s*$')
+        | list
+      }}
+
+- name: "1.1.1.2 | Evaluate CIS compliance"
+  ansible.builtin.set_fact:
+    freevxfs_status: >-
+      {{
+        'PASS'
+        if (
+          (freevxfs_audit_result.rc | default(-1) | int) == 0
+          and freevxfs_state in ['absent', 'disabled']
+        )
+        else 'FAIL'
+        if (
+          (freevxfs_audit_result.rc | default(-1) | int) == 1
+          and freevxfs_state in ['available', 'loaded', 'in_use', 'builtin']
+        )
+        else 'ERROR'
+      }}

@@ -1,20 +1,59 @@
 ---
-- name: Audit 1.1.1.1
-  ansible.builtin.import_tasks: rules/1.1.1.1_audit.yml
+- name: Validate Member 1 audit rule selection
+  ansible.builtin.assert:
+    that:
+      - >-
+        (cis_rule | default('all') | string) in (
+          ['all']
+          + (member1_default_rules | default(['1.1.1.1', '1.1.1.2', '1.1.1.3', '1.2.1.4', '1.5.2']))
+          + (member1_extra_rules | default(['1.1.2.2.4', '1.2.1.2', '1.5.7']))
+        )
+    fail_msg: "Invalid Member 1 CIS rule: {{ cis_rule | default('all') }}"
+    quiet: true
 
-- name: Audit 1.1.2.2.4
-  ansible.builtin.import_tasks: rules/1.1.2.2.4_audit.yml
+- name: Audit 1.1.1.1
+  ansible.builtin.include_tasks:
+    file: rules/1.1.1.1_audit.yml
+  when: (cis_rule | default('all') | string) in ['all', '1.1.1.1']
+
+- name: Audit 1.1.1.2
+  ansible.builtin.include_tasks:
+    file: rules/1.1.1.2_audit.yml
+  when: (cis_rule | default('all') | string) in ['all', '1.1.1.2']
+
+- name: Audit 1.1.1.3
+  ansible.builtin.include_tasks:
+    file: rules/1.1.1.3_audit.yml
+  when: (cis_rule | default('all') | string) in ['all', '1.1.1.3']
 
 - name: Audit 1.2.1.4
-  ansible.builtin.import_tasks: rules/1.2.1.4_audit.yml
+  ansible.builtin.include_tasks:
+    file: rules/1.2.1.4_audit.yml
+  when: (cis_rule | default('all') | string) in ['all', '1.2.1.4']
 
-- name: Audit 1.2.1.2
-  ansible.builtin.import_tasks: rules/1.2.1.2_audit.yml
+- name: Audit 1.5.2
+  ansible.builtin.include_tasks:
+    file: rules/1.5.2_audit.yml
+  when: (cis_rule | default('all') | string) in ['all', '1.5.2']
 
-- name: Audit 1.5.7
-  ansible.builtin.import_tasks: rules/1.5.7_audit.yml
+# Non-CSV legacy rules remain runnable only by explicit cis_rule selection
+- name: Audit 1.1.2.2.4 (extra non-CSV)
+  ansible.builtin.include_tasks:
+    file: rules/1.1.2.2.4_audit.yml
+  when: (cis_rule | default('all') | string) == '1.1.2.2.4'
+
+- name: Audit 1.2.1.2 (extra non-CSV)
+  ansible.builtin.include_tasks:
+    file: rules/1.2.1.2_audit.yml
+  when: (cis_rule | default('all') | string) == '1.2.1.2'
+
+- name: Audit 1.5.7 (extra non-CSV)
+  ansible.builtin.include_tasks:
+    file: rules/1.5.7_audit.yml
+  when: (cis_rule | default('all') | string) == '1.5.7'
 
 - name: Report manual rules
   ansible.builtin.include_role:
     name: common
     tasks_from: manual
+  when: (cis_rule | default('all') | string) == 'all'

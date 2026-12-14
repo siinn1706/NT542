@@ -1,0 +1,7 @@
+[mariadbd]
+bind-address = {{ cis_demo_mariadb_address }}
+port = {{ cis_demo_mariadb_port }}
+skip-name-resolve = 1
+max_connections = {{ cis_demo_mariadb_max_connections }}
+innodb_buffer_pool_size = {{ cis_demo_mariadb_buffer_pool_size }}
+performance_schema = OFF

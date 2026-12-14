@@ -1,31 +1,180 @@
 ---
-- name: Validate CIS remediation result
+- name: Validate CIS remediation inputs
   ansible.builtin.assert:
     that:
       - cis_remediation_results is defined
       - cis_remediation_rule_id is defined
+      - (cis_remediation_rule_id | string | trim | length) > 0
       - cis_remediation_rule_name is defined
-      - cis_remediation_status in ['FIXED', 'SKIP', 'FAILED', 'ERROR']
-      - cis_remediation_rule_id not in
-        (cis_remediation_results | map(attribute='id') | list)
-    fail_msg: "Invalid or duplicate CIS remediation result."
+      - (cis_remediation_rule_name | string | trim | length) > 0
+    fail_msg: "Missing required CIS remediation identifiers."
 
-- name: Store CIS remediation result
+- name: Normalize CIS remediation raw inputs
   ansible.builtin.set_fact:
-    cis_remediation_results: >-
+    _cis_rem_initial: "{{ cis_remediation_initial_status | default('ERROR') | string | trim }}"
+    _cis_rem_final: "{{ cis_remediation_final_status | default('ERROR') | string | trim }}"
+    _cis_rem_fix: "{{ cis_remediation_fix_result | default({}) }}"
+    _cis_rem_task_error: "{{ cis_remediation_task_error | default(false) | bool }}"
+    _cis_rem_task_error_msg: "{{ cis_remediation_task_error_msg | default('') | string | trim }}"
+    _cis_rem_skip_reason: "{{ cis_remediation_skip_reason | default('') | string | trim }}"
+    _cis_rem_post_verify_required: "{{ cis_remediation_post_verify_required | default(false) | bool }}"
+    _cis_rem_post_verify: "{{ cis_remediation_post_verify_result | default({}) }}"
+    _cis_rem_details: "{{ cis_remediation_details | default('') | string | trim }}"
+    _cis_rem_explicit_canonical: "{{ cis_remediation_canonical_status | default('') | string | trim }}"
+    _cis_rem_explicit_legacy: "{{ cis_remediation_status | default('') | string | trim }}"
+
+- name: Validate explicit CIS remediation statuses when provided
+  ansible.builtin.assert:
+    that:
+      - >-
+        (_cis_rem_explicit_canonical | length) == 0
+        or _cis_rem_explicit_canonical in ['ALREADY_COMPLIANT', 'SKIPPED', 'FIXED', 'FAILED', 'ERROR']
+      - >-
+        (_cis_rem_explicit_legacy | length) == 0
+        or _cis_rem_explicit_legacy in ['SKIP', 'FIXED', 'FAILED', 'ERROR']
+      - >-
+        _cis_rem_explicit_canonical != 'SKIPPED'
+        or (_cis_rem_skip_reason | length) > 0
+    fail_msg: >-
+      Invalid explicit remediation status for {{ cis_remediation_rule_id }}:
+      canonical={{ _cis_rem_explicit_canonical }}, legacy={{ _cis_rem_explicit_legacy }}
+
+- name: Extract execution metrics for CIS remediation
+  ansible.builtin.set_fact:
+    _cis_rem_fix_rc: "{{ _cis_rem_fix.rc | default(-1) | int }}"
+    _cis_rem_fix_failed: "{{ _cis_rem_fix.failed | default(false) | bool }}"
+    _cis_rem_fix_skipped: "{{ _cis_rem_fix.skipped | default(false) | bool }}"
+    _cis_rem_post_verify_rc: "{{ _cis_rem_post_verify.rc | default(-1) | int }}"
+    _cis_rem_post_verify_failed: "{{ _cis_rem_post_verify.failed | default(false) | bool }}"
+    _cis_rem_post_verify_skipped: "{{ _cis_rem_post_verify.skipped | default(false) | bool }}"
+
+- name: Classify canonical CIS remediation status
+  ansible.builtin.set_fact:
+    _cis_rem_canonical_status: >-
       {{
-        cis_remediation_results + [{
-          'id': cis_remediation_rule_id,
-          'name': cis_remediation_rule_name,
-          'member': cis_member,
-          'status': cis_remediation_status
-        }]
+        _cis_rem_explicit_canonical
+        if (_cis_rem_explicit_canonical | length) > 0
+        else (
+          'SKIPPED'
+          if (
+            _cis_rem_explicit_legacy == 'SKIP'
+            and (_cis_rem_skip_reason | length) > 0
+            and _cis_rem_skip_reason != 'already_compliant'
+            and _cis_rem_initial != 'PASS'
+          )
+          else 'ALREADY_COMPLIANT'
+          if _cis_rem_explicit_legacy == 'SKIP'
+          else _cis_rem_explicit_legacy
+        )
+        if (_cis_rem_explicit_legacy | length) > 0
+        else 'ERROR'
+        if _cis_rem_task_error
+        else 'ALREADY_COMPLIANT'
+        if _cis_rem_initial == 'PASS'
+        else 'ERROR'
+        if _cis_rem_initial not in ['PASS', 'FAIL']
+        else 'SKIPPED'
+        if (_cis_rem_skip_reason | length) > 0
+        else 'ERROR'
+        if (
+          (_cis_rem_fix_failed | bool)
+          or (_cis_rem_fix_skipped | bool)
+          or (_cis_rem_fix_rc | int) != 0
+        )
+        else 'ERROR'
+        if _cis_rem_final not in ['PASS', 'FAIL']
+        else 'ERROR'
+        if (
+          (_cis_rem_post_verify_required | bool)
+          and _cis_rem_final == 'PASS'
+          and (
+            (_cis_rem_post_verify_skipped | bool)
+            or (_cis_rem_post_verify_failed | bool)
+            or (_cis_rem_post_verify_rc | int) != 0
+          )
+        )
+        else 'FIXED'
+        if _cis_rem_final == 'PASS'
+        else 'FAILED'
       }}
+
+- name: Derive legacy status and reason for CIS remediation
+  ansible.builtin.set_fact:
+    _cis_rem_legacy_status: >-
+      {{
+        (cis_remediation_canonical_to_legacy | default({
+          'ALREADY_COMPLIANT': 'SKIP',
+          'SKIPPED': 'SKIP',
+          'FIXED': 'FIXED',
+          'FAILED': 'FAILED',
+          'ERROR': 'ERROR'
+        }))[_cis_rem_canonical_status]
+      }}
+    _cis_rem_reason: >-
+      {{
+        _cis_rem_skip_reason
+        if _cis_rem_canonical_status == 'SKIPPED'
+        else 'already_compliant'
+        if _cis_rem_canonical_status == 'ALREADY_COMPLIANT'
+        else 'verified_compliant'
+        if _cis_rem_canonical_status == 'FIXED'
+        else 'post_check_still_fail'
+        if _cis_rem_canonical_status == 'FAILED'
+        else (
+          _cis_rem_task_error_msg
+          if (_cis_rem_task_error and (_cis_rem_task_error_msg | length) > 0)
+          else 'task_execution_error'
+          if _cis_rem_task_error
+          else 'initial_check_error'
+          if _cis_rem_initial == 'ERROR'
+          else ('invalid_initial_status:' ~ _cis_rem_initial)
+          if _cis_rem_initial not in ['PASS', 'FAIL']
+          else ('remediation_execution_error:rc=' ~ (_cis_rem_fix_rc | string))
+          if (
+            (_cis_rem_fix_failed | bool)
+            or (_cis_rem_fix_skipped | bool)
+            or (_cis_rem_fix_rc | int) != 0
+          )
+          else 'post_check_error'
+          if _cis_rem_final == 'ERROR'
+          else ('invalid_post_check_status:' ~ _cis_rem_final)
+          if _cis_rem_final not in ['PASS', 'FAIL']
+          else ('post_verify_error:rc=' ~ (_cis_rem_post_verify_rc | string))
+          if (
+            (_cis_rem_post_verify_required | bool)
+            and _cis_rem_final == 'PASS'
+            and (
+              (_cis_rem_post_verify_skipped | bool)
+              or (_cis_rem_post_verify_failed | bool)
+              or (_cis_rem_post_verify_rc | int) != 0
+            )
+          )
+          else 'remediation_error'
+        )
+      }}
+
+- name: Record CIS remediation result
+  ansible.builtin.include_tasks:
+    file: record_result.yml
+  vars:
+    cis_record_id: "{{ cis_remediation_rule_id | string | trim }}"
+    cis_record_name: "{{ cis_remediation_rule_name | string | trim }}"
+    cis_record_type: "Automated"
+    cis_record_member: "{{ cis_member | default('unknown') }}"
+    cis_record_action: "{{ cis_effective_action | default('remediation') }}"
+    cis_record_status: "{{ _cis_rem_legacy_status }}"
+    cis_record_canonical_status: "{{ _cis_rem_canonical_status }}"
+    cis_record_reason: "{{ _cis_rem_reason }}"
+    cis_record_extra:
+      initial_status: "{{ _cis_rem_initial }}"
+      final_status: "{{ _cis_rem_final }}"
+      fix_rc: "{{ _cis_rem_fix_rc | int }}"
+      details: "{{ _cis_rem_details }}"
 
 - name: Display CIS remediation result
   ansible.builtin.debug:
     msg: >-
-      [{{ cis_remediation_status }}]
+      [{{ _cis_rem_legacy_status }}]
       {{ cis_remediation_rule_id }}
       {{ cis_remediation_rule_name }}
-      {{ cis_remediation_details | default('') }}
+      | Status={{ _cis_rem_canonical_status }}{% if (_cis_rem_reason | length) > 0 %} | Reason={{ _cis_rem_reason }}{% endif %}{% if (_cis_rem_details | length) > 0 %} {{ _cis_rem_details }}{% endif %}

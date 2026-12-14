@@ -1,4 +1,13 @@
 ---
+# Deploy CIS Benchmark demo application(s) on Victim:
+# - Default (Nginx only):
+#   ansible-playbook -i inventory/hosts.ini playbooks/setup_application.yml \
+#     -e cis_application_setup_approved=true
+# - Opt-in Nginx + WordPress + MariaDB (host loopback, no secret in Git):
+#   ansible-playbook -i inventory/hosts.ini playbooks/setup_application.yml \
+#     -e cis_application_setup_approved=true \
+#     -e cis_demo_stack_enabled=true \
+#     -e "@/path/to/untracked-demo-secrets.yml"
 - name: Deploy CIS Benchmark Application
   hosts: victim
   gather_facts: true

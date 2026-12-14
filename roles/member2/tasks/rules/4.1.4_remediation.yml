@@ -1,57 +1,85 @@
-
 ---
-- name: "4.1.4 | Check before remediation"
-  ansible.builtin.import_tasks:
-    file: 4.1.4_check.yml
+- name: "4.1.4 | Remediate CIS rule"
+  block:
+    - name: "4.1.4 | Reset remediation state"
+      ansible.builtin.set_fact:
+        rule_4_1_4_status: "ERROR"
+        rule_4_1_4_actual_value: "N/A"
+        rule_4_1_4_initial_status: "ERROR"
+        rule_4_1_4_fix: {}
+        management_confirmation: {}
+        cis_rule_task_error: false
+        cis_rule_task_error_msg: ""
 
-- name: "4.1.4 | Save initial status"
-  ansible.builtin.set_fact:
-    rule_4_1_4_initial_status: "{{ rule_4_1_4_status }}"
+    - name: "4.1.4 | Check before remediation"
+      ansible.builtin.include_tasks:
+        file: 4.1.4_check.yml
 
-- name: "4.1.4 | Execute remediation"
-  ansible.builtin.script:
-    cmd: "{{ role_path }}/files/remediation/4.1.4.sh"
-    executable: /bin/bash
-  become: true
-  environment:
-    CIS_UFW_OUTGOING_APPROVED: >-
-      {{
-        (member2_ufw_outgoing_approved | default(false) | bool)
-        | ternary('true', 'false')
-      }}
-  register: rule_4_1_4_fix
-  failed_when: false
-  when: rule_4_1_4_initial_status == 'FAIL'
+    - name: "4.1.4 | Save initial status"
+      ansible.builtin.set_fact:
+        rule_4_1_4_initial_status: "{{ rule_4_1_4_status | default('ERROR') }}"
 
-- name: "4.1.4 | Verify after remediation"
-  ansible.builtin.include_tasks:
-    file: 4.1.4_check.yml
-  when: rule_4_1_4_initial_status == 'FAIL'
+    - name: "4.1.4 | Execute remediation"
+      ansible.builtin.script:
+        cmd: "{{ role_path }}/files/remediation/4.1.4.sh"
+        executable: /bin/bash
+      become: true
+      environment:
+        CIS_UFW_CONTROLLER_IP: "{{ member2_ufw_controller_ip }}"
+        CIS_UFW_TLS_TARGET: "{{ member2_ufw_tls_target }}"
+        CIS_UFW_TLS_PORT: "{{ member2_ufw_tls_port }}"
+        CIS_UFW_DNS_SERVER: "{{ member2_ufw_dns_server }}"
+        CIS_UFW_SSH_PORT: "{{ member2_ufw_ssh_port }}"
+        CIS_UFW_OUTGOING_APPROVED: >-
+          {{
+            (member2_ufw_outgoing_approved | default(false) | bool)
+            | ternary('true', 'false')
+          }}
+      register: rule_4_1_4_fix
+      failed_when: false
+      changed_when: (rule_4_1_4_fix.rc | default(-1) | int) == 0
+      when: rule_4_1_4_initial_status == 'FAIL'
 
-- name: Record CIS remediation result
-  ansible.builtin.include_role:
-    name: common
-    tasks_from: report_remediation
-  vars:
-    cis_remediation_rule_id: "4.1.4"
-    cis_remediation_rule_name: "Ensure ufw outgoing default is configured"
+    - name: "4.1.4 | Verify after remediation"
+      ansible.builtin.include_tasks:
+        file: 4.1.4_check.yml
+      when: rule_4_1_4_initial_status == 'FAIL'
 
-    cis_remediation_status: >-
-      {{
-        'SKIP'
-        if rule_4_1_4_initial_status == 'PASS'
-        else 'ERROR'
-        if (
-          rule_4_1_4_initial_status == 'ERROR'
-          or rule_4_1_4_fix.rc | default(-1) != 0
-          or rule_4_1_4_status == 'ERROR'
-        )
-        else 'FIXED'
-        if rule_4_1_4_status == 'PASS'
-        else 'FAILED'
-      }}
+    - name: "4.1.4 | Verify management before cancelling rollback"
+      ansible.builtin.include_tasks: ../confirm-management.yml
+      vars:
+        management_unit: "cis-4-1-4-rollback"
+      when:
+        - rule_4_1_4_initial_status == 'FAIL'
+        - rule_4_1_4_fix.rc | default(-1) | int == 0
+        - rule_4_1_4_status == 'PASS'
 
-    cis_remediation_details: >-
-      | Initial={{ rule_4_1_4_initial_status }}
-      | Final={{ rule_4_1_4_status }}
-      | RC={{ rule_4_1_4_fix.rc | default('N/A') }}
+  rescue:
+    - name: "4.1.4 | Record unexpected remediation task error"
+      ansible.builtin.set_fact:
+        cis_rule_task_error: true
+        cis_rule_task_error_msg: >-
+          {{
+            (ansible_failed_result | default({})).msg
+            | default('Task failure in 4.1.4 remediation')
+          }}
+
+  always:
+    - name: Record CIS remediation result
+      ansible.builtin.include_role:
+        name: common
+        tasks_from: report_remediation
+      vars:
+        cis_remediation_rule_id: "4.1.4"
+        cis_remediation_rule_name: "Ensure ufw outgoing default is configured"
+        cis_remediation_initial_status: "{{ rule_4_1_4_initial_status | default('ERROR') }}"
+        cis_remediation_final_status: "{{ rule_4_1_4_status | default('ERROR') }}"
+        cis_remediation_fix_result: "{{ rule_4_1_4_fix | default({}) }}"
+        cis_remediation_post_verify_required: true
+        cis_remediation_post_verify_result: "{{ management_confirmation | default({}) }}"
+        cis_remediation_task_error: "{{ cis_rule_task_error | default(false) }}"
+        cis_remediation_task_error_msg: "{{ cis_rule_task_error_msg | default('') }}"
+        cis_remediation_details: >-
+          | Initial={{ rule_4_1_4_initial_status | default('ERROR') }}
+          | Final={{ rule_4_1_4_status | default('ERROR') }}
+          | RC={{ (rule_4_1_4_fix | default({})).rc | default('N/A') }}

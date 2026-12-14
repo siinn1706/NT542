@@ -1,4 +1,58 @@
 ---
-- name: Initialize CIS report
+- name: Generate CIS run identifier
   ansible.builtin.set_fact:
+    cis_generated_run_id: >-
+      cis-{{ (ansible_date_time | default({})).iso8601_basic_short | default('manual') }}-{{ 999999 | random }}
+  run_once: true
+  when: (cis_run_id | default('') | string | trim | length) == 0
+
+- name: Initialize CIS report state
+  ansible.builtin.set_fact:
+    cis_effective_run_id: >-
+      {{
+        (cis_run_id | string | trim)
+        if (cis_run_id | default('') | string | trim | length) > 0
+        else (hostvars[ansible_play_hosts[0]].cis_generated_run_id | default('cis-manual'))
+      }}
+    cis_effective_action: "{{ cis_action | default('audit') | string | trim }}"
     cis_results: []
+    cis_result_records: []
+    cis_result_keys: []
+    cis_run_aborted: false
+    cis_run_error: ""
+    cis_summary_emitted: false
+    cis_expected_total: >-
+      {{
+        (cis_expected_audit_ids | length)
+        if cis_expected_audit_ids is defined
+        else ((cis_members | length) * (cis_expected_rules_per_member | default(7) | int))
+      }}
+    cis_expected_automated: >-
+      {{
+        (cis_members | length) * (cis_expected_automated_per_member | default(5) | int)
+      }}
+    cis_expected_manual: >-
+      {{
+        (cis_members | length) * (cis_expected_manual_per_member | default(2) | int)
+      }}
+
+- name: Validate CIS audit initialization
+  ansible.builtin.assert:
+    that:
+      - cis_effective_action in ['audit', 're_audit']
+      - (cis_effective_run_id | length) > 0
+    fail_msg: "Invalid CIS audit run initialization."
+
+- name: Display CIS run metadata
+  ansible.builtin.debug:
+    msg:
+      run_id: "{{ cis_effective_run_id }}"
+      host: "{{ inventory_hostname }}"
+      action: "{{ cis_effective_action }}"
+      members: "{{ cis_members }}"
+      rule: "all"
+      expected_total: "{{ cis_expected_total | int }}"
+      expected_automated: "{{ cis_expected_automated | int }}"
+      expected_manual: "{{ cis_expected_manual | int }}"
+      expected_ids: "{{ cis_expected_audit_ids | default([]) }}"
+      report_json: "{{ cis_report_json | default('') }}"

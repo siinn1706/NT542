@@ -1,47 +1,61 @@
 ---
-- name: Check CIS 6.1.1.1.1 before remediation
-  ansible.builtin.include_tasks:
-    file: 6.1.1.1.1_check.yml
-
-- name: Save initial status
-  ansible.builtin.set_fact:
-    cis_initial_status: "{{ cis_rule_status }}"
-
-- name: Display CIS remediation result
-  ansible.builtin.debug:
-    msg: "[SKIP] 6.1.1.1.1 Ensure journald service is active"
-  when: cis_initial_status == 'PASS'
-
-- name: Display CIS remediation result
-  ansible.builtin.debug:
-    msg: "[ERROR] 6.1.1.1.1 Ensure journald service is active"
-  when: cis_initial_status == 'ERROR'
-
-- name: Remediate CIS 6.1.1.1.1
-  when: cis_initial_status == 'FAIL'
+- name: "6.1.1.1.1 | Remediate CIS rule"
   block:
+    - name: "6.1.1.1.1 | Reset remediation state"
+      ansible.builtin.set_fact:
+        cis_rule_status: "ERROR"
+        cis_rule_actual: "N/A"
+        cis_initial_status: "ERROR"
+        cis_fix_result: {}
+        cis_rule_task_error: false
+        cis_rule_task_error_msg: ""
+
+    - name: Check CIS 6.1.1.1.1 before remediation
+      ansible.builtin.include_tasks:
+        file: 6.1.1.1.1_check.yml
+
+    - name: Save initial status
+      ansible.builtin.set_fact:
+        cis_initial_status: "{{ cis_rule_status | default('ERROR') }}"
+
     - name: Run remediation script
       ansible.builtin.script:
         cmd: "{{ role_path }}/files/remediation/6.1.1.1.1.sh"
         executable: /bin/bash
       register: cis_fix_result
       failed_when: false
-      changed_when: cis_fix_result.rc | default(-1) == 0
+      changed_when: (cis_fix_result.rc | default(-1) | int) == 0
+      when: cis_initial_status == 'FAIL'
 
     - name: Verify remediation result
       ansible.builtin.include_tasks:
         file: 6.1.1.1.1_check.yml
+      when: cis_initial_status == 'FAIL'
 
-    - name: Display CIS remediation result
-      ansible.builtin.debug:
-        msg: >-
-          [{{ 'ERROR'
-              if cis_fix_result.rc | default(-1) != 0
-              or cis_rule_status == 'ERROR'
-              else 'FIXED'
-              if cis_rule_status == 'PASS'
-              else 'FAILED' }}]
-          6.1.1.1.1 Ensure journald service is active |
-          {{ cis_rule_actual }} |
-          {{ cis_fix_result.stdout | default('') | trim }}
-          {{ cis_fix_result.stderr | default('') | trim }}
+  rescue:
+    - name: "6.1.1.1.1 | Record unexpected remediation task error"
+      ansible.builtin.set_fact:
+        cis_rule_task_error: true
+        cis_rule_task_error_msg: >-
+          {{
+            (ansible_failed_result | default({})).msg
+            | default('Task failure in 6.1.1.1.1 remediation')
+          }}
+
+  always:
+    - name: Record CIS remediation result
+      ansible.builtin.include_role:
+        name: common
+        tasks_from: report_remediation
+      vars:
+        cis_remediation_rule_id: "6.1.1.1.1"
+        cis_remediation_rule_name: "Ensure journald service is active"
+        cis_remediation_initial_status: "{{ cis_initial_status | default('ERROR') }}"
+        cis_remediation_final_status: "{{ cis_rule_status | default('ERROR') }}"
+        cis_remediation_fix_result: "{{ cis_fix_result | default({}) }}"
+        cis_remediation_task_error: "{{ cis_rule_task_error | default(false) }}"
+        cis_remediation_task_error_msg: "{{ cis_rule_task_error_msg | default('') }}"
+        cis_remediation_details: >-
+          | {{ cis_rule_actual | default('N/A') }}
+          | {{ (cis_fix_result | default({})).stdout | default('') | trim }}
+          {{ (cis_fix_result | default({})).stderr | default('') | trim }}

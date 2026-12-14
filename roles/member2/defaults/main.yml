@@ -1,7 +1,21 @@
 ---
+# CIS 4.1.4 (separate approval from SSH)
 member2_ufw_outgoing_approved: false
+member2_ufw_controller_ip: "{{ member4_tls_target | default(cis_ufw_controller_ip | default('')) }}"
+member2_ufw_ssh_port: "{{ member2_sshd_listen_port | default(22) }}"
+member2_ufw_dns_server: "{{ cis_ufw_dns_server | default('') }}"
+member2_ufw_tls_target: "{{ member4_tls_target | default(cis_ufw_controller_ip | default('')) }}"
+member2_ufw_tls_port: "{{ member4_tls_port | default(cis_ufw_tls_port | default(6514)) }}"
+member2_ufw_rollback_unit: "cis-4-1-4-rollback"
 
-# CIS 5.1.24
-member2_sshd_listen_address: "172.31.93.179"
+# CIS 5.1.24 (never hardcode a stale host IP)
+member2_sshd_listen_address: ""
 member2_sshd_listen_port: 22
 member2_sshd_listen_approved: false
+member2_sshd_rollback_unit: "cis-5-1-24-rollback"
+
+# Shared local rollback timer and post-change verification defaults
+member2_rollback_timeout: "5min"
+member2_verify_dns_name: "example.com"
+member2_verify_http_url: "http://127.0.0.1:8080/"
+member2_verify_tls_dir: "/etc/rsyslog-tls"

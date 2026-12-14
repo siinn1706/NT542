@@ -1,0 +1,106 @@
+---
+- name: Collect private evidence for the eight manual controls
+  hosts: victim
+  gather_facts: false
+  become: true
+  vars:
+    archive: "{{ playbook_dir }}/../reports/{{ inventory_hostname }}/{{ evidence_run }}"
+  tasks:
+    - name: Require one named host and a unique evidence run
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - inventory_hostname is match('^[A-Za-z0-9-]+$')
+          - evidence_run is match('^[A-Za-z0-9_-]{1,64}$')
+          - ansible_host == private_ip
+          - ansible_host == evidence_ip
+    - name: Prepare host directory
+      ansible.builtin.file:
+        path: "{{ archive | dirname }}"
+        state: directory
+        mode: '0700'
+      delegate_to: localhost
+      become: false
+    - name: Create a new private directory without overwriting earlier evidence
+      ansible.builtin.command:
+        argv: [mkdir, -m, '0700', '--', "{{ archive }}"]
+      delegate_to: localhost
+      become: false
+    - name: Read current state without making compliance decisions
+      ansible.builtin.shell: "{{ item.cmd }}"
+      args:
+        executable: /bin/bash
+      changed_when: false
+      register: checks
+      no_log: true
+      loop:
+        - id: '6.2.3.30'
+          cmd: |
+            set -e
+            augenrules --check || echo 'Check rules.d against generated file'
+            auditctl -l
+            cat /etc/audit/audit.rules
+        - id: '1.2.2.1'
+          cmd: |
+            set -e
+            date -u
+            ls -lt /var/lib/apt/lists/*InRelease
+            apt-get -s upgrade
+            dpkg-query -W auditd ufw apparmor
+        - id: '2.1.4'
+          cmd: ss -lntup
+        - id: '3.1.1'
+          cmd: |
+            set -e
+            ip -6 -brief address
+            cat /proc/cmdline
+            for f in /proc/sys/net/ipv6/conf/*/disable_ipv6; do echo "$f $(cat "$f")"; done
+            grep -hE '^[^#]*disable_ipv6' /etc/sysctl.conf /etc/sysctl.d/*.conf || true
+        - id: '6.1.1.1.4'
+          cmd: |
+            set -e
+            for d in /var/log/journal /run/log/journal; do
+              if test -d "$d"; then
+                find "$d" -printf '%m %u %g %p\n'
+                if command -v getfacl >/dev/null; then getfacl -R -p "$d"; else
+                  python3 - "$d" <<'PY'
+            import os, sys
+            for root, dirs, files in os.walk(sys.argv[1]):
+                for path in [root] + [os.path.join(root, f) for f in files]:
+                    for attr in os.listxattr(path):
+                        if attr.startswith("system.posix_acl"):
+                            print(path, attr, os.getxattr(path, attr).hex())
+            PY
+                fi
+              fi
+            done
+        - id: '6.1.1.1.5'
+          cmd: |
+            set -e
+            systemd-analyze cat-config systemd/journald.conf
+            journalctl --disk-usage
+            df -h /var/log
+    - name: Collect filesystem evidence
+      ansible.builtin.script:
+        cmd: "{{ playbook_dir }}/../roles/member3/files/audit/{{ item }}.sh"
+        executable: /bin/bash
+      loop: ['1.1.1.11', '7.1.13']
+      register: filesystem
+      changed_when: false
+      no_log: true
+    - name: Save evidence locally with restrictive permissions
+      ansible.builtin.copy:
+        content: "{{ item.stdout }}\n"
+        dest: "{{ archive }}/{{ item.item.id | default(item.item) }}.txt"
+        mode: '0600'
+      loop: "{{ checks.results + filesystem.results }}"
+      no_log: true
+      delegate_to: localhost
+      become: false
+    - name: Bind this complete evidence set to the selected target
+      ansible.builtin.copy:
+        content: "{{ {'host': inventory_hostname, 'ip': ansible_host, 'run': evidence_run} | to_json }}"
+        dest: "{{ archive }}/target.json"
+        mode: '0600'
+      delegate_to: localhost
+      become: false

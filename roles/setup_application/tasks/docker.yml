@@ -28,7 +28,7 @@
     docker_daemon_config: >-
       {{
         (docker_daemon_existing.content | b64decode | from_json)
-        if docker_daemon_file.stat.exists
+        if (docker_daemon_file.stat.exists and (docker_daemon_existing.content | b64decode | trim | length > 0))
         else {}
       }}
 

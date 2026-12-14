@@ -1,22 +1,44 @@
 #!/usr/bin/env bash
+# CIS 7.1.1 - Ensure permissions on /etc/passwd are configured (audit)
 
+set -uo pipefail
 export LC_ALL=C
 
-target="/etc/passwd"
+target="${CIS_TARGET_FILE:-/etc/passwd}"
+expect_uid="${CIS_EXPECT_UID:-0}"
+expect_gid="${CIS_EXPECT_GID:-0}"
 
-if [[ ! -f "$target" ]]; then
-    echo "File not found: $target"
+stat_rc=0
+stat_out=$(stat -Lc '%a %u %g %F' -- "$target" 2>&1) || stat_rc=$?
+
+if [[ "$stat_rc" -ne 0 ]]; then
+    if [[ -L "$target" ]]; then
+        echo "Broken symlink: $target"
+        exit 2
+    elif [[ "$stat_out" == *"No such file or directory"* ]]; then
+        echo "File not found: $target"
+        exit 2
+    else
+        echo "Unable to stat $target: $stat_out"
+        exit 2
+    fi
+fi
+
+read -r mode uid gid ftype <<< "$stat_out"
+if [[ "$ftype" != "regular file" && "$ftype" != "regular empty file" ]]; then
+    echo "Not a regular file: $target ($ftype)"
     exit 2
 fi
 
-result=$(stat -Lc '%a %u %g' "$target") || exit 2
-
-read -r mode uid gid <<< "$result"
+if ! [[ "$mode" =~ ^[0-7]{3,4}$ && "$uid" =~ ^[0-9]+$ && "$gid" =~ ^[0-9]+$ ]]; then
+    echo "Unexpected stat output for $target: $stat_out"
+    exit 2
+fi
 
 echo "Mode=$mode, UID=$uid, GID=$gid"
 
-if (( (8#$mode & 8#7133) == 0 )) &&
-    [[ "$uid" == "0" && "$gid" == "0" ]]; then
+# Forbidden bits: 07133 (special bits 7000 + u+x 0100 + g+wx 0030 + o+wx 0003)
+if (( (8#$mode & 8#7133) == 0 )) && [[ "$uid" == "$expect_uid" && "$gid" == "$expect_gid" ]]; then
     exit 0
 fi
 
