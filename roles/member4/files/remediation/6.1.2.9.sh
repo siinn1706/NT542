@@ -172,20 +172,19 @@ global(
     DefaultNetstreamDriverKeyFile="$TLS_DIR/victim.key"
 )
 
-if (\$programname == "cis-nginx") then {
-    action(
-        type="omfwd"
-        target="$TARGET"
-        port="$PORT"
-        protocol="tcp"
-        StreamDriver="gtls"
-        StreamDriverMode="1"
-        StreamDriverAuthMode="x509/name"
-        StreamDriverPermittedPeers="$PEER"
-        queue.type="LinkedList"
-        action.resumeRetryCount="-1"
-    )
-}
+# Forward every facility and priority (*.*), not only one application
+*.* action(
+    type="omfwd"
+    target="$TARGET"
+    port="$PORT"
+    protocol="tcp"
+    StreamDriver="gtls"
+    StreamDriverMode="1"
+    StreamDriverAuthMode="x509/name"
+    StreamDriverPermittedPeers="$PEER"
+    queue.type="LinkedList"
+    action.resumeRetryCount="-1"
+)
 EOF
 
 # Install and validate configuration before reloading rsyslog

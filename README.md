@@ -346,7 +346,7 @@ ansible-playbook -i inventory/hosts.ini playbooks/setup_logging.yml \
 
 PKI tạo CA/server certificate trên Controller và client key trên Victim, ký CSR trên Controller. Logging cấu hình TLS receiver trên Controller, chuẩn bị quyền/AppArmor trên Victim. Các playbook này có nhiều play (localhost và victim), không dùng `--limit` chỉ Victim vì có thể bỏ qua bước localhost.
 
-CA/key lab được lưu local dưới `/etc/cis-log-pki` và `/etc/rsyslog-tls`; không commit. TLS receiver dùng TCP 6514, kiểm tra tên peer; log nhận tại `/var/log/cis-remote/nginx.log`. Forwarder CIS trên Victim được cấu hình trong remediation Member 4, không phải Setup Logging Receiver. Cần kiểm thử vòng đời cert/khóa nếu thay máy hoặc IP; không tự tái sử dụng PKI cũ.
+CA/key lab được lưu local dưới `/etc/cis-log-pki` và `/etc/rsyslog-tls`; không commit. TLS receiver dùng TCP 6514, kiểm tra tên peer; log nhận tại `/var/log/cis-remote/nginx.log`. Sau remediation 6.1.2.9, Victim gửi toàn bộ log (`*.*`), không chỉ log Nginx, nên file này chứa cả log hệ thống; tên file được giữ để không phải cấu hình lại Controller đang chạy. Forwarder CIS trên Victim được cấu hình trong remediation Member 4, không phải Setup Logging Receiver. Cần kiểm thử vòng đời cert/khóa nếu thay máy hoặc IP; không tự tái sử dụng PKI cũ.
 
 ### 8.4. Firewall
 
@@ -424,7 +424,7 @@ Các biến phê duyệt của helper (mặc định false):
 | `CIS_APPROVE_UFW=true` | UFW outgoing default (Member 2) |
 | `CIS_APPROVE_SSH=true` | SSH ListenAddress (Member 2) |
 
-Chỉ bật cho lệnh đã được review. Ví dụ cú pháp chạy Member 4 với phê duyệt TLS cho phiên lệnh đó: `CIS_APPROVE_TLS=true cis-remediate member4`. Không bật đồng loạt nếu chưa xác minh điều kiện an toàn. Không chạy nhiều Remediation đồng thời trên một Victim.
+Khi biến phê duyệt chưa bật mà rule đang FAIL, remediation không chạy script và ghi `SKIPPED` với lý do `not_approved`; lượt chạy không bị tính là lỗi và rule vẫn FAIL ở Re-audit. Chỉ bật cho lệnh đã được review. Ví dụ cú pháp chạy Member 4 với phê duyệt TLS cho phiên lệnh đó: `CIS_APPROVE_TLS=true cis-remediate member4`. Không bật đồng loạt nếu chưa xác minh điều kiện an toàn. Không chạy nhiều Remediation đồng thời trên một Victim.
 
 ### 9.3. Re-audit và Final Verification
 
