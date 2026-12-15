@@ -1,7 +1,7 @@
 ---
 phase: 5
 title: "playbooks/setup.sh và verify.sh"
-status: pending
+status: completed
 blockedBy: [1]
 ---
 

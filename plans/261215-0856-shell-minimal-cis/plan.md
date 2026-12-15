@@ -1,7 +1,7 @@
 ---
 title: "Rút gọn repo CIS: Ansible sang shell, giữ đủ chức năng, 28/28 PASS"
 description: "Bỏ phần lặp và phần dựng sẵn của Ansible, gom 4 role member thành code theo chương CIS, 4 playbook bash, báo cáo CSV."
-status: pending
+status: completed
 priority: P1
 branch: refactor/shell-minimal
 tags: [cis, bash, refactor]
@@ -155,5 +155,7 @@ Status: PASS, FAIL, ERROR khi audit; FIXED, SKIP, FAIL, ERROR khi sửa. `detail
 
 ## Câu hỏi chưa giải quyết
 
-1. Comment tiếng Việt có dấu, hay không dấu như repo cũ?
-2. Để đạt 28/28 trên victim có vulnmon, `cis.sh manual` cần thêm hai việc mà bản cũ làm bằng tay: bỏ SUID ở file không thuộc gói nào (7.1.13), và dừng dịch vụ nghe ngoài danh sách cho phép (2.1.4). Cả hai đều có dry-run và cần phê duyệt. Đồng ý không?
+Đã chốt khi chạy `--auto` (15/12/2026):
+
+1. Comment trong code viết không dấu như repo cũ; README viết có dấu.
+2. Đồng ý, đã làm. Để đạt 28/28 trên victim có vulnmon, `cis.sh manual` cần thêm hai việc mà bản cũ làm bằng tay: bỏ SUID ở file không thuộc gói nào (7.1.13), và dừng dịch vụ nghe ngoài danh sách cho phép (2.1.4). Cả hai đều có dry-run và cần phê duyệt. Đồng ý không?

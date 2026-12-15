@@ -1,7 +1,7 @@
 ---
 phase: 6
 title: "Dọn Ansible, tests, README"
-status: pending
+status: completed
 blockedBy: [2, 3, 4, 5]
 ---
 

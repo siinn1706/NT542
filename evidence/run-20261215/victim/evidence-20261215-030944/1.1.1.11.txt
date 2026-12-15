@@ -1,0 +1,81 @@
+# findmnt -Dkerno fstype
+devtmpfs
+ext4
+squashfs
+tmpfs
+vfat
+Mounted: 
+Kept: autofs4 isofs msdos overlay 
+Disabled: 9p adfs affs befs bfs btrfs cachefiles ceph coda cuse dlm efs erofs exfat f2fs gfs2 grace hpfs jfs kafs lockd minix netfs nfs nfs_acl nfsd nfsv2 nfsv3 nfsv4 nilfs2 ntfs3 ocfs2 ocfs2_stack_o2cb ocfs2_stack_user ocfs2_stackglue omfs orangefs pstore_blk pstore_zone qnx4 qnx6 quota_tree quota_v1 quota_v2 ramoops romfs ubifs ufs vboxsf virtiofs xfs zonefs 
+LoadableUnused: 
+# lsmod
+Module                  Size  Used by
+udp_diag               12288  0
+tcp_diag               20480  0
+inet_diag              20480  2 tcp_diag,udp_diag
+xt_recent              24576  0
+tls                   163840  0
+xt_MASQUERADE          16384  1
+bridge                421888  0
+xfrm_user              65536  1
+xfrm_algo              16384  1 xfrm_user
+xt_set                 20480  0
+ip_set                 61440  1 xt_set
+nft_chain_nat          12288  5
+nf_nat                 61440  2 nft_chain_nat,xt_MASQUERADE
+qrtr                   53248  2
+overlay               225280  1
+cfg80211             1536000  0
+8021q                  49152  0
+garp                   24576  1 8021q
+mrp                    24576  1 8021q
+stp                    12288  2 bridge,garp
+llc                    16384  3 bridge,stp,garp
+ip6t_REJECT            12288  1
+nf_reject_ipv6         20480  1 ip6t_REJECT
+xt_hl                  12288  22
+ip6t_rt                16384  3
+ipt_REJECT             12288  1
+nf_reject_ipv4         12288  1 ipt_REJECT
+xt_LOG                 16384  12
+nf_log_syslog          20480  12
+nft_limit              16384  15
+xt_limit               12288  0
+xt_addrtype            12288  8
+xt_tcpudp              16384  60
+xt_conntrack           12288  13
+nft_compat             20480  121
+nf_tables             397312  716 nft_compat,nft_chain_nat,nft_limit
+intel_rapl_msr         20480  0
+intel_rapl_common      57344  1 intel_rapl_msr
+binfmt_misc            24576  1
+intel_uncore_frequency_common    20480  0
+ppdev                  24576  0
+skx_edac_common        24576  0
+nfit                   81920  1 skx_edac_common
+ghash_clmulni_intel    12288  0
+aesni_intel            98304  0
+nls_iso8859_1          12288  1
+parport_pc             53248  0
+rapl                   20480  0
+psmouse               217088  0
+parport                73728  2 parport_pc,ppdev
+ena                   172032  0
+ptp_vmclock            24576  0
+i2c_piix4              32768  0
+i2c_smbus              20480  1 i2c_piix4
+input_leds             12288  0
+mac_hid                12288  0
+serio_raw              20480  0
+sch_fq_codel           28672  3
+nf_conntrack          200704  3 xt_conntrack,nf_nat,xt_MASQUERADE
+nf_defrag_ipv6         24576  1 nf_conntrack
+nf_defrag_ipv4         12288  1 nf_conntrack
+dm_multipath           45056  0
+msr                    12288  0
+efi_pstore             12288  0
+nfnetlink              20480  6 nft_compat,nf_tables,ip_set
+dmi_sysfs              24576  0
+ip_tables              32768  0
+x_tables               65536  14 xt_conntrack,nft_compat,xt_LOG,xt_tcpudp,xt_addrtype,xt_recent,ip6t_rt,xt_set,ipt_REJECT,ip_tables,xt_limit,xt_hl,xt_MASQUERADE,ip6t_REJECT
+autofs4                57344  2

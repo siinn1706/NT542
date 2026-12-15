@@ -1,7 +1,7 @@
 ---
 phase: 3
 title: "Remediation, cis.sh remediate, manual, confirm"
-status: pending
+status: completed
 blockedBy: [2]
 ---
 

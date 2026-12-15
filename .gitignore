@@ -4,8 +4,6 @@
 .aws/
 credentials
 credentials.ini
-aws_credentials.yml
-aws_credentials.yaml
 .env
 .env.*
 !.env.example
@@ -18,33 +16,13 @@ aws_credentials.yaml
 *.key
 id_rsa
 id_ed25519
+cis-controller
 
 # ==============================
-# Local Configuration
+# Local config and generated hosts (playbooks/*.sh)
 # ==============================
-*.local.yml
-*.local.yaml
-*.local.ini
-
-# ==============================
-# Generated Inventory
-# ==============================
-/inventory/hosts.ini
-!/inventory/hosts.ini.example
-
-# ==============================
-# Python
-# ==============================
-.venv/
-venv/
-__pycache__/
-*.py[cod]
-# ==============================
-# Ansible
-# ==============================
-*.retry
-.ansible/
-ansible.log
+/config.env
+/hosts.env
 
 # ==============================
 # Generated Reports
@@ -53,13 +31,23 @@ ansible.log
 !/reports/.gitkeep
 
 # ==============================
+# TLS workspace
+# ==============================
+.cis-log-pki/
+cis-log-pki*/
+*.p12
+*.pfx
+
+# ==============================
 # Temporary Files
 # ==============================
+__pycache__/
 *.tmp
 *.bak
 *.swp
 *.swo
 *~
+*.tar.gz
 
 # ==============================
 # IDE and Operating System
@@ -73,40 +61,3 @@ Thumbs.db
 # CIS Reference Documents
 # ==============================
 *.pdf
-
-# Ansible Vault password files
-.vault_pass
-.vault_password
-vault_password.txt
-
-# Local AWS infrastructure configuration
-/group_vars/aws.yml
-!/group_vars/aws.yml.example
-
-# Local manual assessment results
-/roles/member*/vars/manual_results.yml
-
-# Development-only inventory
-/inventory/test.ini
-
-# Development manual assessment
-/roles/member*/vars/manual_results_test.yml
-
-# Dedicated controller private key
-cis-controller
-
-# Local TLS certificate workspace
-.cis-log-pki/
-cis-log-pki*/
-*.p12
-*.pfx
-
-# Local project backups
-*.tar.gz
-
-# Target-specific manual assessment results
-/roles/member*/vars/manual_results.*.yml
-
-# Development-only source and archived scripts
-/roles/member*/archive/
-/scripts/cis_test_commands.sh

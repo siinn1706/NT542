@@ -1,7 +1,7 @@
 ---
 phase: 4
 title: "playbooks/infra.sh"
-status: pending
+status: completed
 blockedBy: [1]
 ---
 

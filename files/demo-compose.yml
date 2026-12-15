@@ -1,0 +1,38 @@
+# Demo WordPress + MariaDB (tuy chon, setup.sh victim --demo). Chi nghe loopback.
+# Mat khau sinh ngau nhien, luu /etc/cis-demo/*.pw (quyen 600), dua vao container qua secrets.
+services:
+  mariadb:
+    image: mariadb:11.4
+    container_name: cis-mariadb
+    restart: unless-stopped
+    ports: ["127.0.0.1:13306:3306"]
+    environment:
+      MARIADB_DATABASE: cis_demo_wp
+      MARIADB_USER: cis_wp_user
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db_root
+      MARIADB_PASSWORD_FILE: /run/secrets/db_user
+    secrets: [db_root, db_user]
+    volumes: ["cis-demo-mariadb-data:/var/lib/mysql"]
+    logging: {driver: journald, options: {tag: cis-mariadb}}
+    mem_limit: 512m
+  wordpress:
+    image: wordpress:6-php8.2-apache
+    container_name: cis-wordpress
+    restart: unless-stopped
+    depends_on: [mariadb]
+    ports: ["127.0.0.1:8081:80"]
+    environment:
+      WORDPRESS_DB_HOST: mariadb
+      WORDPRESS_DB_NAME: cis_demo_wp
+      WORDPRESS_DB_USER: cis_wp_user
+      WORDPRESS_DB_PASSWORD_FILE: /run/secrets/db_user
+    secrets: [db_user]
+    volumes: ["cis-demo-wordpress-data:/var/www/html"]
+    logging: {driver: journald, options: {tag: cis-wordpress}}
+    mem_limit: 384m
+secrets:
+  db_root: {file: /etc/cis-demo/db_root.pw}
+  db_user: {file: /etc/cis-demo/db_user.pw}
+volumes:
+  cis-demo-mariadb-data:
+  cis-demo-wordpress-data:
