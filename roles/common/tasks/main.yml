@@ -1,5 +1,0 @@
----
-# File main rong ([]) co chu dich: role common KHONG chay gi mac dinh.
-# Cac playbook goi tung file rieng bang include_role + tasks_from
-# (init, validate_members, report, summary...).
-[]

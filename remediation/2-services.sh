@@ -1,0 +1,28 @@
+# shellcheck shell=bash
+# Chuong 2 - sua.
+
+# 2.1.4 (Manual): voi tien trinh nghe ngoai ALLOWED_LISTEN, theo CIS dung va mask unit.
+# Unit tim bang `ps -o unit=`; tien trinh trong container (docker-<id>.scope) thi dung container
+# va bo tu khoi dong lai. Sao luu danh sach socket truoc khi sua.
+fix_2_1_4() {
+    local key addr proc pid unit failed=""
+    install -d -m 700 "$BACKUP_ROOT" && ss -plntu > "$BACKUP_ROOT/2.1.4-ss-before.txt"
+    while read -r key addr proc pid; do
+        unit=$(ps -o unit= -p "$pid" 2>/dev/null | xargs)
+        case $unit in
+            docker-*.scope)
+                unit=${unit#docker-}; unit=${unit%.scope}
+                docker update --restart=no "$unit" >/dev/null && docker stop "$unit" >/dev/null ||
+                    failed+="$proc($key) " ;;
+            *.service|*.socket)
+                systemctl stop "${unit%.*}.socket" 2>/dev/null
+                systemctl stop "$unit"
+                systemctl mask "$unit" >/dev/null || failed+="$proc($key) "
+                systemctl list-unit-files "${unit%.*}.socket" >/dev/null 2>&1 &&
+                    systemctl mask "${unit%.*}.socket" >/dev/null ;;
+            *) failed+="$proc($key) khong co unit; " ;;
+        esac
+        echo "$key $addr $proc $unit" >> "$BACKUP_ROOT/2.1.4-stopped.txt"
+    done < <(listen_violations)
+    [[ -z $failed ]] || { DETAIL="khong dung duoc: $failed"; return 2; }
+}

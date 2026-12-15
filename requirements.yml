@@ -1,7 +1,0 @@
----
-# Collection Ansible can cai them (ansible-galaxy collection install -r requirements.yml)
-# amazon.aws cung cap cac module ec2_instance, ec2_security_group, ec2_ami_info...
-# dung trong role provision va playbook destroy.
-collections:
-  - name: amazon.aws
-    version: "9.5.2"

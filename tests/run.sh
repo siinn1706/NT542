@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Kiem tra tinh, chay duoc tren may bat ky co bash (khong can root, khong doi he thong):
+#   1. bash -n moi file .sh   2. shellcheck neu co   3. du 28 ham audit_*, moi fix_* co audit_*
+#   4. export_csv / compare_csv dung voi detail co dau phay va ngoac kep
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+fails=0
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fails=$((fails + 1)); }
+
+mapfile -t SH < <(find "$ROOT" -name '*.sh' -not -path '*/evidence/*' | sort)
+for f in "${SH[@]}"; do bash -n "$f" || bad "bash -n ${f#"$ROOT"/}"; done
+ok "bash -n ${#SH[@]} file"
+
+if command -v shellcheck >/dev/null; then
+    shellcheck -x -S warning "${SH[@]}" && ok shellcheck || bad shellcheck
+else
+    echo "skip shellcheck (chua cai)"
+fi
+
+# Nap thu vien va ham luat trong subshell, khong chay gi tren he thong.
+(
+    . "$ROOT/common/lib.sh"; . "$ROOT/common/report.sh"
+    for f in "$ROOT"/audit/*.sh "$ROOT"/remediation/*.sh; do . "$f"; done
+    n=0 miss=""
+    for id in $(rule_ids); do
+        n=$((n + 1))
+        declare -F "audit_${id//./_}" >/dev/null || miss+="audit_$id "
+    done
+    [[ $n == 28 && -z $miss ]] || { echo "controls=$n thieu: $miss"; exit 1; }
+    for fn in $(declare -F | awk '$3 ~ /^fix_[0-9]/ {print $3}'); do
+        declare -F "audit_${fn#fix_}" >/dev/null || { echo "$fn khong co audit"; exit 1; }
+        [[ -n $(rule_type "$(tr _ . <<< "${fn#fix_}")") ]] || { echo "$fn khong co trong controls.csv"; exit 1; }
+    done
+) && ok "28 audit_* khop controls.csv, moi fix_* co audit_*" || bad "ham luat"
+
+(
+    . "$ROOT/common/lib.sh"; . "$ROOT/common/report.sh"
+    tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+    REPORTS=$tmp
+    record 1.5.2 FAIL 'a, b "c"' >/dev/null; record 7.1.1 PASS ok >/dev/null
+    export_csv "$tmp/audit-1.csv" >/dev/null
+    want='id,level,type,status,detail
+1.5.2,L2,Automated,FAIL,"a, b ""c"""
+7.1.1,L1,Automated,PASS,"ok"'
+    [[ $(cat "$tmp/audit-1.csv") == "$want" ]] || { echo "export_csv sai:"; cat "$tmp/audit-1.csv"; exit 1; }
+    RES_ID=() RES_STATUS=() RES_DETAIL=()
+    record 1.5.2 PASS 'x,y' >/dev/null; record 7.1.1 PASS ok >/dev/null
+    export_csv "$tmp/reaudit-1.csv" >/dev/null
+    compare_csv "$tmp/audit-1.csv" "$tmp/reaudit-1.csv" "$tmp/cmp.csv" >/dev/null
+    want='id,before,after
+1.5.2,FAIL,PASS
+7.1.1,PASS,PASS'
+    [[ $(cat "$tmp/cmp.csv") == "$want" ]] || { echo "compare_csv sai:"; cat "$tmp/cmp.csv"; exit 1; }
+    [[ $(latest_csv audit) == "$tmp/audit-1.csv" ]] || { echo "latest_csv sai"; exit 1; }
+) && ok "export_csv, compare_csv, latest_csv" || bad "report.sh"
+
+echo "----"; (( fails == 0 )) && echo "TAT CA DAT" || { echo "$fails loi"; exit 1; }
