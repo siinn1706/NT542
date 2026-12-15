@@ -258,7 +258,8 @@ mod_disable() {
     local m=$1 f=$2 refs
     if lsmod | awk 'NR > 1 {print $1}' | grep -qx "$m"; then
         refs=$(awk -v m="$m" '$1 == m {print $3}' /proc/modules)
-        if [[ ${refs:-0} != 0 ]] || findmnt -t "$m" >/dev/null 2>&1; then
+        # findmnt -t tra 0 ca khi khong co mount nao, nen xet output chu khong xet ma thoat.
+        if [[ ${refs:-0} != 0 || -n $(findmnt -nt "$m" 2>/dev/null) ]]; then
             DETAIL="$m dang duoc dung, can xu ly tay"; return 2
         fi
         modprobe -r "$m" || { DETAIL="khong go duoc $m"; return 2; }
