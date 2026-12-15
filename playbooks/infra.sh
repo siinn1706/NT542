@@ -131,7 +131,10 @@ cmd_sg() {
 cmd_deploy() {
     local pub hostkey f
     need_hosts
-    git -C "$ROOT" archive --format=tar HEAD | ctl 'mkdir -p ~/cis && tar -xf - -C ~/cis'
+    # Xoa code cu truoc khi giai nen de file da xoa/doi ten trong repo khong con sot lai;
+    # giu reports/ va cac file .env.
+    git -C "$ROOT" archive --format=tar HEAD |
+        ctl "mkdir -p ~/cis && find ~/cis -mindepth 1 -maxdepth 1 ! -name reports ! -name '*.env' -exec rm -rf {} + && tar -xf - -C ~/cis"
     for f in config.env hosts.env; do
         [[ -f $ROOT/$f ]] && scp "${SSHO[@]}" -q "$ROOT/$f" "$SSH_USER@$CONTROLLER_PUBLIC_IP:cis/$f"
     done
@@ -152,7 +155,7 @@ Host victim
     StrictHostKeyChecking yes
 EOF
 grep -q config.d-cis ~/.ssh/config 2>/dev/null || { echo 'Include ~/.ssh/config.d-cis' | cat - ~/.ssh/config 2>/dev/null > ~/.ssh/config.new; mv ~/.ssh/config.new ~/.ssh/config; chmod 600 ~/.ssh/config; }
-tar -C ~ --exclude=cis/reports -cf - cis | ssh victim 'tar -xf - -C ~' && ssh victim sudo -n true && echo 'deploy OK: controller -> victim'"
+tar -C ~ --exclude=cis/reports -cf - cis | ssh victim 'mkdir -p ~/cis && find ~/cis -mindepth 1 -maxdepth 1 ! -name reports -exec rm -rf {} + && tar -xf - -C ~' && ssh victim sudo -n true && echo 'deploy OK: controller -> victim'"
 }
 
 cmd_ssh() {

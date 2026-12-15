@@ -52,7 +52,10 @@ fi
 1.5.2,FAIL,PASS
 7.1.1,PASS,PASS'
     [[ $(cat "$tmp/cmp.csv") == "$want" ]] || { echo "compare_csv sai:"; cat "$tmp/cmp.csv"; exit 1; }
-    [[ $(latest_csv audit) == "$tmp/audit-1.csv" ]] || { echo "latest_csv sai"; exit 1; }
+    # latest_csv chi lay ban chay du muc, bo qua ban chay rieng 1 muc (audit-<id>-<run>.csv) du moi hon.
+    cp "$tmp/audit-1.csv" "$tmp/audit-20261215-010000.csv"; touch -d '1 hour ago' "$tmp/audit-20261215-010000.csv"
+    cp "$tmp/audit-1.csv" "$tmp/audit-7.1.1-20261215-020000.csv"
+    [[ $(latest_csv audit) == "$tmp/audit-20261215-010000.csv" ]] || { echo "latest_csv sai: $(latest_csv audit)"; exit 1; }
 ) && ok "export_csv, compare_csv, latest_csv" || bad "report.sh"
 
 echo "----"; (( fails == 0 )) && echo "TAT CA DAT" || { echo "$fails loi"; exit 1; }

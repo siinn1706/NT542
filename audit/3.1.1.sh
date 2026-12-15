@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Chuong 3 - Network.
+# CIS 3.1.1 (L1, Manual) - Ensure IPv6 status is identified
+# File nay chua ham cham (audit) cua muc 3.1.1; playbooks/cis.sh nap tat ca file trong thu muc.
 
 # 3.1.1 (Manual): chi can xac dinh trang thai IPv6 (script CIS: tham so module ipv6
 # va sysctl all/default.disable_ipv6). PASS khi doc duoc va ghi ro trang thai.
@@ -24,8 +25,3 @@ audit_3_1_1() {
     fi
     DETAIL="IPv6 $state"; return 0
 }
-
-# 3.3.1.1-3: forwarding IPv4 = 0 khi chay va trong file sysctl co hieu luc.
-audit_3_3_1_1() { sysctl_ok net.ipv4.ip_forward 0; }
-audit_3_3_1_2() { sysctl_ok net.ipv4.conf.all.forwarding 0; }
-audit_3_3_1_3() { sysctl_ok net.ipv4.conf.default.forwarding 0; }

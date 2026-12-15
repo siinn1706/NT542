@@ -1,15 +1,6 @@
 # shellcheck shell=bash
-# Chuong 7 - System Maintenance.
-
-# 7.1.1, 7.1.3: /etc/passwd, /etc/group la 0644 hoac chat hon, chu root:root.
-audit_7_1_1() { perm_ok /etc/passwd 644; }
-audit_7_1_3() { perm_ok /etc/group 644; }
-
-# 7.1.2: /etc/passwd- (ban sao luu) la 0644 hoac chat hon, root:root. Khong co file thi dat.
-audit_7_1_2() {
-    [[ -e /etc/passwd- ]] || { DETAIL="/etc/passwd- khong ton tai"; return 0; }
-    perm_ok /etc/passwd- 644
-}
+# CIS 7.1.13 (L1, Manual) - Ensure SUID and SGID files are reviewed
+# File nay chua ham cham (audit) cua muc 7.1.13; playbooks/cis.sh nap tat ca file trong thu muc.
 
 # Liet ke file SUID/SGID theo script CIS: tren cac mount tru nfs/proc/smb/vfat/iso9660/
 # efivarfs/selinuxfs, /run/user, mount noexec hoac nosuid. In "path,mode,owner,package,status":

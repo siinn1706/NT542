@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Chuong 4 - Host Based Firewall.
+# CIS 4.1.4 (L2, Automated) - Ensure ufw outgoing default is configured
+# File nay chua ham cham (audit) cua muc 4.1.4; playbooks/cis.sh nap tat ca file trong thu muc.
 
 # 4.1.4: `ufw status verbose` co chinh sach outgoing mac dinh la deny hoac reject.
 # UFW tat thi khong co dong Default nen cung FAIL.

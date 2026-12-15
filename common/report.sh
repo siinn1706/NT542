@@ -51,5 +51,6 @@ compare_csv() {
 
 # File CSV moi nhat co tien to PREFIX trong reports/ (vd latest_csv audit).
 latest_csv() {
-    ls -1t "$REPORTS/$1"-*.csv 2>/dev/null | head -n1
+    # Chi lay ban chay du 28 muc (<kind>-YYYYMMDD-HHMMSS.csv), bo ban chay rieng 1 muc.
+    ls -1t "$REPORTS/$1"-*.csv 2>/dev/null | grep -E "/$1-[0-9]{8}-[0-9]{6}\.csv$" | head -n1
 }

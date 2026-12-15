@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Chuong 2 - Services.
+# CIS 2.1.4 (L1, Manual) - Ensure only approved services are listening on network interfaces
+# File nay chua ham cham (audit) cua muc 2.1.4; playbooks/cis.sh nap tat ca file trong thu muc.
 
 # Liet ke socket dang nghe ngoai loopback ma cong/giao thuc khong nam trong ALLOWED_LISTEN.
 # Moi dong: "port/proto addr process" (process lay tu cot users:(...) cua ss).

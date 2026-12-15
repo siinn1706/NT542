@@ -258,7 +258,8 @@ mod_disable() {
     local m=$1 f=$2 refs
     if lsmod | awk 'NR > 1 {print $1}' | grep -qx "$m"; then
         refs=$(awk -v m="$m" '$1 == m {print $3}' /proc/modules)
-        if [[ ${refs:-0} != 0 ]] || findmnt -t "$m" >/dev/null 2>&1; then
+        # findmnt -t tra 0 ca khi khong co mount nao, nen xet output chu khong xet ma thoat.
+        if [[ ${refs:-0} != 0 || -n $(findmnt -nt "$m" 2>/dev/null) ]]; then
             DETAIL="$m dang duoc dung, can xu ly tay"; return 2
         fi
         modprobe -r "$m" || { DETAIL="khong go duoc $m"; return 2; }
@@ -290,6 +291,13 @@ sysctl_set() {
     sed -i "/^[[:space:]]*${key//./\\.}[[:space:]]*=/d" "$conf"
     echo "$key = $val" >> "$conf"
     sysctl --system >/dev/null 2>&1 || sysctl -qw "$key=$val" || { DETAIL="sysctl loi"; return 2; }
+}
+
+# Lenh remediation CIS cho file tai khoan (7.1.1-7.1.3): chmod u-x,go-wx; chown root:root.
+# Quyen cu ghi vao $BACKUP_ROOT/perms.txt de tra lai bang tay neu can.
+fix_account_file() {
+    install -d -m 700 "$BACKUP_ROOT" && stat -c '%a %U %G %n' "$1" >> "$BACKUP_ROOT/perms.txt"
+    chmod u-x,go-wx "$1" && chown root:root "$1"
 }
 
 # Docker tu bat lai ip_forward khi khoi dong neu khong co "ip-forward": false.

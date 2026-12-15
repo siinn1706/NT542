@@ -78,11 +78,12 @@ cmd_audit() {
     # shellcheck disable=SC2046
     run_rules audit ${id:-$(rule_ids)}
     summary; rc=$?
-    out="$REPORTS/$kind-$RUN_ID.csv"
+    # Chay rieng 1 muc thi ghi ten co ID, de khong lam moc so sanh cho reaudit.
+    out="$REPORTS/$kind-${id:+$id-}$RUN_ID.csv"
     before=$(latest_csv audit)
     export_csv "$out"
     echo "Bang chung Manual: $REPORTS/evidence-$RUN_ID/"
-    if [[ $kind == reaudit ]]; then
+    if [[ $kind == reaudit && -z $id ]]; then
         [[ -n $before ]] && compare_csv "$before" "$out" "$REPORTS/compare-$RUN_ID.csv"
         if [[ -n $(pending_rollbacks) ]]; then
             echo "CANH BAO: con hen gio khoi phuc chua confirm: $(pending_rollbacks | paste -sd' ')" >&2
