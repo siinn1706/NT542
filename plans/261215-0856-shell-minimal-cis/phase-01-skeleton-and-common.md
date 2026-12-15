@@ -1,7 +1,7 @@
 ---
 phase: 1
 title: "Khung, common/, config"
-status: pending
+status: completed
 ---
 
 # Phase 01: Khung, common/, config

@@ -1,0 +1,10 @@
+check,status,detail
+"ssh_sudo",PASS,"nguon SSH 172.31.80.231"
+"services",PASS,"active active"
+"nginx_container",PASS,"true unless-stopped host journald"
+"nginx_loopback",PASS,"127.0.0.1:8080"
+"nginx_http",PASS,"HTTP 200, dung noi dung"
+"container_internet",PASS,"container ra Internet duoc"
+"nginx_journald",PASS,"co log nginx trong journald"
+"mtls_handshake",PASS,"Verification: OK"
+"receiver",PASS,"receiver nghe 172.31.80.231:6514"

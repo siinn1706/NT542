@@ -1,0 +1,9 @@
+id,level,type,status,detail
+1.1.1.11,L1,Manual,SKIP,"dry-run, se: blacklist + install /bin/false cac module FS khong dung | hien: con nap duoc: 9p adfs affs befs bfs btrfs cachefiles ceph coda cuse dlm efs erofs exfat f2fs gfs2 grace hpfs jfs kafs lockd minix netfs nfs nfs_acl nfsd nfsv2 nfsv3 nfsv4 nilfs2 ntfs3 ocfs2 ocfs2_stack_o2cb ocfs2_stack_user ocfs2_stackglue omfs orangefs pstore_blk pstore_zone qnx4 qnx6 quota_tree quota_v1 quota_v2 ramoops romfs ubifs ufs vboxsf virtiofs xfs zonefs"
+1.2.2.1,L1,Manual,SKIP,"dry-run, se: apt-mark unhold, apt update, apt upgrade | hien: con 2 goi can nang cap"
+2.1.4,L1,Manual,SKIP,"dry-run, se: stop + mask dich vu nghe ngoai ALLOWED_LISTEN | hien: nghe ngoai danh sach: 8888/tcp(python3) "
+3.1.1,L1,Manual,SKIP,"da dat: IPv6 enabled, link-local only"
+6.1.1.1.4,L1,Manual,SKIP,"dry-run, se: comment tmpfiles noi quyen, chmod journal 0640 | hien: file quyen rong: /var/log/journal/ec2a8bb2368daf0d810d5dfacbfe0454/system.journal"
+6.1.1.1.5,L1,Manual,SKIP,"dry-run, se: ghi journald.conf.d/60-cis-rotation.conf, comment khoa o drop-in khac | hien: sai: SystemMaxUse=10G SystemKeepFree=unset RuntimeMaxUse=unset RuntimeKeepFree=unset MaxFileSec=unset"
+6.2.3.30,L2,Manual,SKIP,"dry-run, se: augenrules --load | hien: luat dang chay 1, tren dia 0"
+7.1.13,L1,Manual,SKIP,"dry-run, se: bo SUID/SGID cua file khong thuoc goi nao | hien: can xem: /usr/local/bin/vulnmon-suid,UNOWNED"

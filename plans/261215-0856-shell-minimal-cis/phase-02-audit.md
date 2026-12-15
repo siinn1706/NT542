@@ -1,7 +1,7 @@
 ---
 phase: 2
 title: "Audit 28 mục, cis.sh audit và reaudit"
-status: pending
+status: completed
 blockedBy: [1]
 ---
 

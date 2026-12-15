@@ -1,0 +1,9 @@
+id,level,type,status,detail
+1.1.1.11,L1,Manual,FIXED,"khong con module FS thua nap duoc"
+1.2.2.1,L1,Manual,FIXED,"da cap nhat het, khong can reboot"
+2.1.4,L1,Manual,ERROR,"khong dung duoc: python3(8888/tcp) "
+3.1.1,L1,Manual,SKIP,"da dat: IPv6 enabled, link-local only"
+6.1.1.1.4,L1,Manual,FIXED,"file <= 0640, root:systemd-journal"
+6.1.1.1.5,L1,Manual,FIXED,"SystemMaxUse=1G SystemKeepFree=500M RuntimeMaxUse=200M RuntimeKeepFree=50M MaxFileSec=1month"
+6.2.3.30,L2,Manual,FIXED,"dang chay = tren dia (0 luat) (auditd da cai)"
+7.1.13,L1,Manual,FIXED,"37 file, deu thuoc goi/snap/image"

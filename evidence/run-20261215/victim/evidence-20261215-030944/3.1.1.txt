@@ -1,0 +1,14 @@
+# IPv6: enabled
+# /proc/cmdline
+BOOT_IMAGE=/vmlinuz-7.0.0-1021-aws root=PARTUUID=b7e3e52b-54c9-4e27-99a4-a8d504f6d891 ro console=tty1 console=ttyS0 nvme_core.io_timeout=4294967295 panic=-1
+/proc/sys/net/ipv6/conf/all/disable_ipv6:0
+/proc/sys/net/ipv6/conf/default/disable_ipv6:0
+/proc/sys/net/ipv6/conf/docker0/disable_ipv6:0
+/proc/sys/net/ipv6/conf/ens5/disable_ipv6:0
+/proc/sys/net/ipv6/conf/lo/disable_ipv6:0
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 state UNKNOWN qlen 1000
+    inet6 ::1/128 scope host noprefixroute 
+       valid_lft forever preferred_lft forever
+2: ens5: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 9001 state UP qlen 1000
+    inet6 fe80::10ff:eeff:fe67:39/64 scope link 
+       valid_lft forever preferred_lft forever

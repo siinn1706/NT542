@@ -1,0 +1,13 @@
+# ALLOWED_LISTEN=22/tcp 68/udp
+Netid State  Recv-Q Send-Q     Local Address:Port  Peer Address:PortProcess                                                                         
+udp   UNCONN 0      0             127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=339,fd=16))                                      
+udp   UNCONN 0      0          127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=339,fd=14))                                      
+udp   UNCONN 0      0      172.31.95.36%ens5:68         0.0.0.0:*    users:(("systemd-network",pid=556,fd=11))                                      
+udp   UNCONN 0      0              127.0.0.1:323        0.0.0.0:*    users:(("chronyd",pid=693,fd=5))                                               
+udp   UNCONN 0      0                  [::1]:323           [::]:*    users:(("chronyd",pid=693,fd=6))                                               
+tcp   LISTEN 0      4096        172.31.95.36:22         0.0.0.0:*    users:(("sshd",pid=8844,fd=3),("systemd",pid=1,fd=126))                        
+tcp   LISTEN 0      4096           127.0.0.1:34709      0.0.0.0:*    users:(("containerd",pid=648,fd=14))                                           
+tcp   LISTEN 0      511            127.0.0.1:8080       0.0.0.0:*    users:(("nginx",pid=2617,fd=6),("nginx",pid=2615,fd=6),("nginx",pid=2587,fd=6))
+tcp   LISTEN 0      4096       127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=339,fd=15))                                      
+tcp   LISTEN 0      4096          127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=339,fd=17))                                      
+# vi pham: none

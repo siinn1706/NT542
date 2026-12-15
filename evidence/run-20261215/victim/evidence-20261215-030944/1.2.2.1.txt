@@ -1,0 +1,7 @@
+# apt lists: 2026-12-15_01:09:21
+# apt-get -s upgrade
+0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+# apt-mark showhold
+
+# reboot-required
+# thieu: 

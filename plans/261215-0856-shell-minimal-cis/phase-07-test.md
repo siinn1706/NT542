@@ -1,7 +1,7 @@
 ---
 phase: 7
 title: "Kiểm thử 28/28"
-status: pending
+status: completed
 blockedBy: [6]
 ---
 
@@ -36,3 +36,11 @@ Cần Learner Lab đang chạy và credentials mới do người dùng dán vào
 ## Không đạt thì
 
 Đọc `detail` trong CSV, đối chiếu điều kiện ở phase 02 và 03, sửa hàm tương ứng, chạy lại `cis.sh audit <id>`.
+
+## Kết quả 15/12/2026
+
+- Bước 1 chưa chạy: Docker Desktop không mở trên máy local.
+- Bước 2 chạy trên cặp `cis-controller` và `cis-victim-test` (victim chính `cis-victim` không bị đụng). Không tìm thấy vulnmon nên dùng một script phá thử tương đương (sysctl, quyền file, gói hold, dịch vụ nghe 0.0.0.0:8888, UFW allow outgoing, nologin, TMOUT=0, journald, forward log không TLS, luật audit lệch, file SUID lạ, tắt rsyslog, bỏ ListenAddress).
+- audit: 4/28 PASS. remediate: 16 FIXED, 4 SKIP. manual: lần đầu 2.1.4 ERROR do `systemctl mask` không ghi đè được unit trong `/etc/systemd/system`; đã sửa bằng `mask_unit` và chạy lại thành FIXED.
+- reaudit: 28/28 PASS, 0 ERROR. compare: 24 mục FAIL sang PASS. verify final: 10/10 PASS, marker log tới controller.
+- Báo cáo: [evidence/run-20261215](../../evidence/run-20261215).
