@@ -112,7 +112,8 @@ cmd_manual() {
     ids=${1:-$(rule_ids Manual)}
     for id in $ids; do fix_one "$id" "$mode"; done
     summary
-    export_csv "$REPORTS/manual-$mode-$RUN_ID.csv"
+    local name=manual; [[ $mode == dry-run ]] && name=manual-dry-run
+    export_csv "$REPORTS/$name-$RUN_ID.csv"
 }
 
 main() {
