@@ -26,8 +26,9 @@ load_config() {
     local f
     set -a
     for f in "$ROOT/config.env" "$ROOT/hosts.env"; do
+        # Bo \r de file soan tren Windows (CRLF) van nap dung.
         # shellcheck disable=SC1090
-        [[ -f "$f" ]] && . "$f"
+        [[ -f "$f" ]] && . <(tr -d '\r' < "$f")
     done
     set +a
     : "${SSH_PORT:=22}" "${TLS_PORT:=6514}" "${TMOUT_VALUE:=900}"

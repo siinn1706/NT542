@@ -17,7 +17,8 @@ HOSTS="$ROOT/hosts.env"
 # Giu kiem tra host key: chap nhan key lan dau, tu choi neu key doi.
 SSHO=(-i "$SSH_KEY" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o BatchMode=yes)
 
-ec2() { aws ec2 "$@"; }
+# AWS CLI tren Windows tra CRLF, bo \r de IP khong dinh ky tu la.
+ec2() { aws ec2 "$@" | tr -d '\r'; }
 my_public_ip() { curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]'; }
 ctl() { ssh "${SSHO[@]}" "$SSH_USER@$CONTROLLER_PUBLIC_IP" "$@"; }
 vic() { ssh "${SSHO[@]}" "$SSH_USER@$VICTIM_PUBLIC_IP" "$@"; }
