@@ -54,12 +54,13 @@ audit_1_2_1_4() { perm_ok /etc/apt/trusted.gpg.d 755; }
 # 1.2.2.1 (Manual): theo CIS chay apt update roi apt -s upgrade, khong con goi nang cap,
 # khong can reboot. Them: khong co goi bi hold, co du apparmor/auditd/ufw.
 audit_1_2_2_1() {
-    local ev up holds miss="" p
+    local ev up holds miss="" p note=""
     ev=$(evfile 1.2.2.1)
-    apt-get update -qq >/dev/null 2>&1 || DETAIL="apt update loi; "
+    apt-get update -qq >/dev/null 2>&1 || note="apt update loi; "
     up=$(apt-get -s upgrade 2>/dev/null | awk '/^[0-9]+ upgraded/ {print $1}')
     holds=$(apt-mark showhold)
-    for p in apparmor auditd ufw; do pkg_ok "$p" >/dev/null || miss+="$p "; done
+    for p in apparmor auditd ufw; do pkg_ok "$p" || miss+="$p "; done
+    DETAIL=$note
     {
         echo "# apt lists: $(ls -t --time-style=+%F_%T -l /var/lib/apt/lists/*Release 2>/dev/null | head -n1 | awk '{print $6}')"
         echo "# apt-get -s upgrade"; apt-get -s upgrade 2>&1 | grep -E '^(Inst|[0-9]+ upgraded)'

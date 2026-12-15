@@ -16,6 +16,7 @@ audit_7_1_2() {
 #   PKG       thuoc goi va dpkg --verify khong bao file bi sua
 #   MODIFIED  thuoc goi nhung noi dung/quyen khac ban goi
 #   CONTAINER nam trong lop image Docker (/var/lib/docker), do image cung cap
+#   SNAP      nam trong snap (squashfs chi doc, snapd kiem chu ky khi cai)
 #   UNOWNED   khong thuoc goi nao
 suid_table() {
     local mnt f pkg st
@@ -24,9 +25,15 @@ suid_table() {
         while read -r mnt; do
             find "$mnt" -xdev -type f \( -perm -4000 -o -perm -2000 \) -print 2>/dev/null
         done | sort -u | while read -r f; do
-            pkg=$(dpkg -S "$f" 2>/dev/null || dpkg -S "${f#/usr}" 2>/dev/null)
-            pkg=${pkg%%: *}
+            pkg="" st=""
             if [[ $f == /var/lib/docker/* ]]; then st=CONTAINER
+            elif [[ $f =~ ^/snap/([^/]+)/ ]] && [[ $(findmnt -no FSTYPE -T "$f") == squashfs ]]; then
+                pkg="snap:${BASH_REMATCH[1]}" st=SNAP
+            else
+                pkg=$(dpkg -S "$f" 2>/dev/null || dpkg -S "${f#/usr}" 2>/dev/null)
+                pkg=${pkg%%: *}
+            fi
+            if [[ -n $st ]]; then :
             elif [[ -z $pkg ]]; then st=UNOWNED
             elif dpkg --verify "$pkg" 2>/dev/null | awk -v a="$f" -v b="${f#/usr}" '$NF == a || $NF == b {x = 1} END {exit !x}'; then st=MODIFIED
             else st=PKG
@@ -43,6 +50,6 @@ audit_7_1_13() {
     table=$(suid_table)
     { echo "path,mode,owner,package,status"; echo "$table"; } > "$ev"
     bad=$(grep -E ',(UNOWNED|MODIFIED)$' <<< "$table")
-    [[ -z $bad ]] && { DETAIL="$(grep -c . <<< "$table") file, deu thuoc goi/image"; return 0; }
+    [[ -z $bad ]] && { DETAIL="$(grep -c . <<< "$table") file, deu thuoc goi/snap/image"; return 0; }
     DETAIL="can xem: $(cut -d, -f1,5 <<< "$bad" | head -n3 | paste -sd' ')"; return 1
 }
