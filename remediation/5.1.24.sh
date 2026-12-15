@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Chuong 5 - sua.
+# CIS 5.1.24 (L2, Automated) - Ensure sshd ListenAddress is configured
+# File nay chua ham sua (remediation) cua muc 5.1.24; playbooks/cis.sh nap tat ca file trong thu muc.
 
 # 5.1.24: CIS: tao file .conf trong /etc/ssh/sshd_config.d dat ListenAddress <IP private>:22.
 # Can CIS_APPROVE_SSH=true. ListenAddress cong don, nen file khac dat dia chi khac -> ERROR.
@@ -25,23 +26,4 @@ fix_5_1_24() {
     bash -c "$restart"
     sleep 2
     echo "  -> Mo SSH moi tu controller vao $want; duoc thi chay: sudo playbooks/cis.sh confirm"
-}
-
-# 5.4.3.1: xoa moi dong chua nologin trong /etc/shells (sao luu truoc).
-fix_5_4_3_1() {
-    backup /etc/shells
-    sed -i '/nologin/d' /etc/shells
-}
-
-# 5.4.3.2: comment moi dong TMOUT o cac file shell khac, roi ghi /etc/profile.d/50-tmout.sh.
-# Dung dang 3 dong ma CIS van chap nhan (TMOUT=900, readonly, export) thay cho typeset -xr,
-# vi /etc/profile.d con duoc dash (sh) doc va dash khong co typeset.
-fix_5_4_3_2() {
-    local f out=/etc/profile.d/50-tmout.sh
-    for f in /etc/*bashrc /etc/profile /etc/profile.d/*.sh; do
-        [[ -f $f && $f != "$out" ]] && comment_lines '^[^#]*\bTMOUT\b' "$f"
-    done
-    backup "$out"
-    printf '# CIS 5.4.3.2: het phien shell sau %s giay\nTMOUT=%s\nreadonly TMOUT\nexport TMOUT\n' "$TMOUT_VALUE" "$TMOUT_VALUE" > "$out"
-    chmod 644 "$out"
 }

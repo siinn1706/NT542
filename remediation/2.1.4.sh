@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Chuong 2 - sua.
+# CIS 2.1.4 (L1, Manual) - Ensure only approved services are listening on network interfaces
+# File nay chua ham sua (remediation) cua muc 2.1.4; playbooks/cis.sh nap tat ca file trong thu muc.
 
 # systemctl mask khong ghi de duoc unit admin tu tao trong /etc/systemd/system:
 # sao luu file do vao BACKUP_ROOT, disable, xoa roi moi mask.

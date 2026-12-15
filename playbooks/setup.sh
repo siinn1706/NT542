@@ -111,8 +111,8 @@ victim_root() {
     [[ $code == 200 ]] || die "cis-nginx khong tra 200"
 
     # Rule UFW nen, chua bat. Viec bat va chan chieu ra thuoc CIS 4.1.4.
-    # shellcheck source=../remediation/4-firewall.sh
-    . "$ROOT/remediation/4-firewall.sh"
+    # shellcheck source=../remediation/4.1.4.sh
+    . "$ROOT/remediation/4.1.4.sh"
     ufw_base_rules "$(dns_servers)" || die "them rule UFW loi"
     ufw status verbose | head -n3
 

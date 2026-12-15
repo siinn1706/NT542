@@ -1,14 +1,10 @@
 # shellcheck shell=bash
-# Chuong 1 - Initial Setup. Moi ham chi doc, dat DETAIL, tra 0 PASS / 1 FAIL / khac ERROR.
-
-# 1.1.1.1-3: module cramfs/freevxfs/hfs khong co trong kernel (hoac builtin),
-# hoac khong nap + "blacklist" + "install ... /bin/false|true" trong modprobe --showconfig.
-audit_1_1_1_1() { mod_off cramfs; }
-audit_1_1_1_2() { mod_off freevxfs; }
-audit_1_1_1_3() { mod_off hfs; }
+# CIS 1.1.1.11 (L1, Manual) - Ensure unused filesystems kernel modules are not available
+# File nay chua ham cham (audit) cua muc 1.1.1.11; playbooks/cis.sh nap tat ca file trong thu muc.
 
 # Module giu lai vi he thong can (root ext4, /boot/efi vfat, overlay cho Docker, snap squashfs...).
 FS_KEEP="ext4 jbd2 mbcache vfat fat msdos overlay squashfs isofs fuse autofs4 binfmt_misc efivarfs"
+
 # Module da co muc CIS rieng, khong tinh lai o 1.1.1.11.
 FS_OWN="cramfs freevxfs hfs hfsplus jffs2 udf usb_storage"
 
@@ -47,33 +43,3 @@ audit_1_1_1_11() {
     [[ -z $open ]] && { DETAIL="khong con module FS thua nap duoc"; return 0; }
     DETAIL="con nap duoc: ${open% }"; return 1
 }
-
-# 1.2.1.4: /etc/apt/trusted.gpg.d thuoc root:root, quyen 0755 hoac chat hon.
-audit_1_2_1_4() { perm_ok /etc/apt/trusted.gpg.d 755; }
-
-# 1.2.2.1 (Manual): theo CIS chay apt update roi apt -s upgrade, khong con goi nang cap,
-# khong can reboot. Them: khong co goi bi hold, co du apparmor/auditd/ufw.
-audit_1_2_2_1() {
-    local ev up holds miss="" p note=""
-    ev=$(evfile 1.2.2.1)
-    apt-get update -qq >/dev/null 2>&1 || note="apt update loi; "
-    up=$(apt-get -s upgrade 2>/dev/null | awk '/^[0-9]+ upgraded/ {print $1}')
-    holds=$(apt-mark showhold)
-    for p in apparmor auditd ufw; do pkg_ok "$p" || miss+="$p "; done
-    DETAIL=$note
-    {
-        echo "# apt lists: $(ls -t --time-style=+%F_%T -l /var/lib/apt/lists/*Release 2>/dev/null | head -n1 | awk '{print $6}')"
-        echo "# apt-get -s upgrade"; apt-get -s upgrade 2>&1 | grep -E '^(Inst|[0-9]+ upgraded)'
-        echo "# apt-mark showhold"; echo "$holds"
-        echo "# reboot-required"; cat /var/run/reboot-required 2>/dev/null
-        echo "# thieu: $miss"
-    } > "$ev"
-    [[ ${up:-x} == 0 ]] || { DETAIL+="con ${up:-?} goi can nang cap"; return 1; }
-    [[ -z $holds ]] || { DETAIL+="goi bi hold: $(paste -sd' ' <<< "$holds")"; return 1; }
-    [[ -z $miss ]] || { DETAIL+="chua cai: $miss"; return 1; }
-    [[ ! -f /var/run/reboot-required ]] || { DETAIL+="can reboot de nap ban cap nhat"; return 1; }
-    DETAIL+="da cap nhat het, khong can reboot"; return 0
-}
-
-# 1.5.2: fs.protected_symlinks = 1 khi chay va trong file sysctl co hieu luc.
-audit_1_5_2() { sysctl_ok fs.protected_symlinks 1; }

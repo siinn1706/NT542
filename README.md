@@ -22,7 +22,7 @@ Máy local chỉ SSH vào controller qua public IP; controller SSH vào victim q
 
 ## 1. 28 mục CIS
 
-Danh sách gốc nằm ở [common/controls.csv](common/controls.csv). Hàm chấm của mục `X.Y.Z` là `audit_X_Y_Z` trong `audit/`, hàm sửa là `fix_X_Y_Z` trong `remediation/`.
+Danh sách gốc nằm ở [common/controls.csv](common/controls.csv). Mỗi mục có hai file riêng: `audit/<id>.sh` chứa hàm chấm `audit_<id>` và `remediation/<id>.sh` chứa hàm sửa `fix_<id>` (dấu chấm trong ID đổi thành gạch dưới, ví dụ `audit/5.1.24.sh` có `audit_5_1_24`). Đầu mỗi file ghi ID, level, loại, tên mục CIS và điều kiện PASS hoặc việc sửa. Các mục giống nhau (1.1.1.1-3, 3.3.1.x, 7.1.1-3...) gọi chung helper trong `common/lib.sh` như `mod_off`, `sysctl_ok`, `perm_ok`.
 
 | ID | Level | Loại | PASS khi |
 |---|---|---|---|
@@ -73,8 +73,8 @@ Khác biệt có chủ đích so với CIS: 6.1.2.9 chặt hơn CIS (bắt buộ
 │   ├── controls.csv       # 28 mục: id, level, type, title
 │   ├── lib.sh             # cấu hình, ghi kết quả, sao lưu, hẹn giờ khôi phục, helper sysctl/module/quyền
 │   └── report.sh          # export_csv, export_checks, compare_csv
-├── audit/                 # audit_<id> theo chương 1..7
-├── remediation/           # fix_<id> theo chương 1..7
+├── audit/                 # mỗi mục một file: 1.1.1.1.sh ... 7.1.13.sh (hàm audit_<id>)
+├── remediation/           # mỗi mục một file cùng tên (hàm fix_<id>)
 ├── files/                 # nginx.conf, rsyslog-receiver.conf, demo-compose.yml
 ├── tests/run.sh           # kiểm tĩnh và kiểm hàm CSV
 ├── evidence/              # báo cáo các lần chạy thật
@@ -251,7 +251,7 @@ Trước khi End lab, lưu báo cáo vào `evidence/`. Không terminate EC2 hay 
 ## 8. Phát triển
 
 - Chạy `bash tests/run.sh` trước khi commit: kiểm cú pháp mọi file `.sh`, `shellcheck` nếu có, 28 hàm `audit_*` khớp `controls.csv`, mỗi `fix_*` có `audit_*` tương ứng, và các hàm CSV.
-- Thêm mục mới: thêm dòng vào `common/controls.csv`, viết `audit_<id>` (đặt `DETAIL`, trả 0 PASS, 1 FAIL, khác là ERROR) và `fix_<id>` nếu sửa được.
+- Thêm mục mới: thêm dòng vào `common/controls.csv`, tạo `audit/<id>.sh` với hàm `audit_<id>` (đặt `DETAIL`, trả 0 PASS, 1 FAIL, khác là ERROR) và `remediation/<id>.sh` với hàm `fix_<id>` nếu sửa được.
 - Hàm sửa phải gọi `backup` trước khi đổi file để `restore_rule` khôi phục được.
 - Không commit `config.env`, `hosts.env`, key, credentials hay thư mục `reports/`.
 

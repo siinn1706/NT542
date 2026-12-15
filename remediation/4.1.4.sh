@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Chuong 4 - sua. Can CIS_APPROVE_UFW=true (cis.sh kiem truoc khi goi).
+# CIS 4.1.4 (L2, Automated) - Ensure ufw outgoing default is configured
+# File nay chua ham sua (remediation) cua muc 4.1.4; playbooks/cis.sh nap tat ca file trong thu muc.
 
 # DNS resolver that (khong phai stub 127.0.0.53): DNS_SERVER trong config, hoac lay tu resolvectl.
 dns_servers() {
