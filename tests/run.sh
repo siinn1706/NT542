@@ -58,4 +58,28 @@ fi
     [[ $(latest_csv audit) == "$tmp/audit-20261215-010000.csv" ]] || { echo "latest_csv sai: $(latest_csv audit)"; exit 1; }
 ) && ok "export_csv, compare_csv, latest_csv" || bad "report.sh"
 
+# fix_2_1_4 voi lenh he thong gia: moi port xu ly mot lan, docker-proxy chi dung container
+# publish port do (khong dung docker.service), socket UDP khong PID cua WireGuard -> wg-quick@wg0.
+(
+    . "$ROOT/common/lib.sh"; . "$ROOT/audit/2.1.4.sh"; . "$ROOT/remediation/2.1.4.sh"
+    tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+    BACKUP_ROOT=$tmp/bk; log=$tmp/calls; wg_up=1
+    listen_violations() { printf '%s\n' '51820/udp 0.0.0.0:51820 udp ' '51820/udp [::]:51820 udp ' \
+        '6379/tcp 0.0.0.0:6379 docker-proxy 101' '6379/tcp [::]:6379 docker-proxy 102' \
+        '25/tcp 0.0.0.0:25 master 201' '25/tcp [::]:25 master 202'; }
+    ss() { :; }
+    ps() { case $4 in 101|102) echo docker.service ;; 201) echo postfix@-.service ;; esac; }
+    wg() { echo "wg0	51820"; }
+    ip() { [[ $wg_up == 1 ]]; }
+    wg-quick() { echo "wg-quick $*" >> "$log"; }
+    systemctl() { echo "systemctl $*" >> "$log"; [[ $* == "stop wg-quick@wg0" ]] && wg_up=0; return 0; }
+    docker() { echo "docker $*" >> "$log"; [[ $1 == ps ]] && echo c0ffee; return 0; }
+    fix_2_1_4 || { echo "fix_2_1_4 loi: $DETAIL"; exit 1; }
+    grep -q 'docker.service' "$log" && { echo "dung nham docker.service"; cat "$log"; exit 1; }
+    for want in 'docker ps -q --filter publish=6379/tcp' 'docker stop c0ffee' 'systemctl stop postfix@-.service' \
+        'systemctl mask postfix@-.service' 'systemctl stop wg-quick@wg0' 'systemctl mask wg-quick@wg0.service'; do
+        [[ $(grep -cxF "$want" "$log") == 1 ]] || { echo "can dung 1 lan: $want"; cat "$log"; exit 1; }
+    done
+) && ok "fix_2_1_4: moi port 1 lan, docker-proxy -> container, WireGuard -> wg-quick@" || bad "fix_2_1_4"
+
 echo "----"; (( fails == 0 )) && echo "TAT CA DAT" || { echo "$fails loi"; exit 1; }
