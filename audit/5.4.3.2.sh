@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# CIS 5.4.3.2 (L2, Automated) - Ensure default user shell timeout is configured
+# CIS 5.4.3.2 (L1, Automated) - Ensure default user shell timeout is configured
 # File nay chua ham cham (audit) cua muc 5.4.3.2; playbooks/cis.sh nap tat ca file trong thu muc.
 
 # 5.4.3.2: theo script CIS, xet moi file trong /etc/*bashrc, /etc/profile, /etc/profile.d/*.sh

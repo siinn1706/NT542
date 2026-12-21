@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# CIS 5.4.3.2 (L2, Automated) - Ensure default user shell timeout is configured
+# CIS 5.4.3.2 (L1, Automated) - Ensure default user shell timeout is configured
 # File nay chua ham sua (remediation) cua muc 5.4.3.2; playbooks/cis.sh nap tat ca file trong thu muc.
 
 # 5.4.3.2: comment moi dong TMOUT o cac file shell khac, roi ghi /etc/profile.d/50-tmout.sh.
