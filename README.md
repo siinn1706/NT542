@@ -41,7 +41,7 @@ Danh sách gốc nằm ở [common/controls.csv](common/controls.csv). Mỗi m�
 | 4.1.4 | L2 | Automated | UFW đang bật và chính sách mặc định chiều ra là deny hoặc reject. |
 | 5.1.24 | L2 | Automated | `sshd -T` chỉ có `listenaddress <IP private victim>:22` và socket chỉ nghe đúng địa chỉ đó. |
 | 5.4.3.1 | L2 | Automated | `/etc/shells` không chứa dòng `nologin`. |
-| 5.4.3.2 | L2 | Automated | `TMOUT` được đặt từ 1 đến `TMOUT_VALUE` (900), `readonly` và `export`, không file nào đặt giá trị khác. |
+| 5.4.3.2 | L1 | Automated | `TMOUT` được đặt từ 1 đến `TMOUT_VALUE` (900), `readonly` và `export`, không file nào đặt giá trị khác. |
 | 6.1.1.1.1 | L1 | Automated | `systemd-journald` đang active. |
 | 6.1.1.1.4 | L1 | Manual | File journal không rộng hơn 0640 và không luật tmpfiles nào nới quyền. |
 | 6.1.1.1.5 | L1 | Manual | Giá trị xoay vòng journald cuối cùng khớp `JOURNAL_POLICY` (mặc định là giá trị ví dụ của CIS). |
