@@ -97,4 +97,17 @@ fi
     [[ $(listen_violations) == "$want" ]] || { echo "listen_violations sai:"; listen_violations | cat -A; exit 1; }
 ) && ok "listen_violations: loopback, port duoc phep, socket kernel" || bad "listen_violations"
 
+# journal_tmpfiles_bad: z/Z tren file *.journal xet nhu file (0644 la rong), tren thu muc chi xet g+w/o+w.
+(
+    . "$ROOT/common/lib.sh"; . "$ROOT/audit/6.1.1.1.4.sh"
+    tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+    printf '%s\n' 'z /var/log/journal/%m/*.journal 0644 root systemd-journal - -' \
+        'z /var/log/journal/%m 2755 root systemd-journal - -' \
+        'z /var/log/journal/%m/system.journal 0640 root systemd-journal - -' \
+        'Z /run/log/journal/%m ~2750 root systemd-journal - -' > "$tmp/x.conf"
+    got=$(TMPFILES_DIR=$tmp journal_tmpfiles_bad | sed "s#^$tmp/##")
+    want='x.conf:1: z /var/log/journal/%m/*.journal 0644 root systemd-journal - -'
+    [[ $got == "$want" ]] || { echo "journal_tmpfiles_bad sai: $got"; exit 1; }
+) && ok "journal_tmpfiles_bad: z tren *.journal" || bad "journal_tmpfiles_bad"
+
 echo "----"; (( fails == 0 )) && echo "TAT CA DAT" || { echo "$fails loi"; exit 1; }
