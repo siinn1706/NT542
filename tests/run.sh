@@ -64,7 +64,7 @@ fi
     . "$ROOT/common/lib.sh"; . "$ROOT/audit/2.1.4.sh"; . "$ROOT/remediation/2.1.4.sh"
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
     BACKUP_ROOT=$tmp/bk; log=$tmp/calls; wg_up=1
-    listen_violations() { printf '%s\n' '51820/udp 0.0.0.0:51820 udp ' '51820/udp [::]:51820 udp ' \
+    listen_violations() { printf '%s\n' '51820/udp 0.0.0.0:51820 kernel ' '51820/udp [::]:51820 kernel ' \
         '6379/tcp 0.0.0.0:6379 docker-proxy 101' '6379/tcp [::]:6379 docker-proxy 102' \
         '25/tcp 0.0.0.0:25 master 201' '25/tcp [::]:25 master 202'; }
     ss() { :; }
@@ -81,5 +81,20 @@ fi
         [[ $(grep -cxF "$want" "$log") == 1 ]] || { echo "can dung 1 lan: $want"; cat "$log"; exit 1; }
     done
 ) && ok "fix_2_1_4: moi port 1 lan, docker-proxy -> container, WireGuard -> wg-quick@" || bad "fix_2_1_4"
+
+# listen_violations: bo loopback va port duoc phep; socket kernel khong co users:(...) -> proc=kernel, pid rong.
+(
+    . "$ROOT/common/lib.sh"; . "$ROOT/audit/2.1.4.sh"
+    ALLOWED_LISTEN="22/tcp 68/udp"
+    ss() { printf '%s\n' \
+        'udp UNCONN 0 0 0.0.0.0:51820 0.0.0.0:*' \
+        'udp UNCONN 0 0 172.31.95.36%ens5:68 0.0.0.0:* users:(("systemd-network",pid=554,fd=23))' \
+        'tcp LISTEN 0 4096 0.0.0.0:6379 0.0.0.0:* users:(("docker-proxy",pid=14497,fd=7))' \
+        'tcp LISTEN 0 4096 127.0.0.1:8081 0.0.0.0:* users:(("docker-proxy",pid=8911,fd=7))' \
+        'tcp LISTEN 0 128 172.31.95.36:22 0.0.0.0:* users:(("sshd",pid=5262,fd=3))'; }
+    want='51820/udp 0.0.0.0:51820 kernel 
+6379/tcp 0.0.0.0:6379 docker-proxy 14497'
+    [[ $(listen_violations) == "$want" ]] || { echo "listen_violations sai:"; listen_violations | cat -A; exit 1; }
+) && ok "listen_violations: loopback, port duoc phep, socket kernel" || bad "listen_violations"
 
 echo "----"; (( fails == 0 )) && echo "TAT CA DAT" || { echo "$fails loi"; exit 1; }
