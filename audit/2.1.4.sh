@@ -11,8 +11,12 @@ listen_violations() {
         if (addr ~ /^127\./ || addr ~ /^\[::1\]/ || addr ~ /%lo$/ || addr ~ /^\[::ffff:127\./) next
         key = port "/" $1
         if (index(allow, " " key " ")) next
-        proc = $0; sub(/.*users:\(\("/, "", proc); sub(/".*/, "", proc)
-        pid = $0; sub(/.*pid=/, "", pid); sub(/[,)].*/, "", pid)
+        # Socket cua kernel (vd. WireGuard) khong co users:(...): proc=kernel, pid rong.
+        proc = "kernel"; pid = ""
+        if ($0 ~ /users:\(\("/) {
+            proc = $0; sub(/.*users:\(\("/, "", proc); sub(/".*/, "", proc)
+            pid = $0; sub(/.*pid=/, "", pid); sub(/[,)].*/, "", pid)
+        }
         print key, la, proc, pid
     }'
 }

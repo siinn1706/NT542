@@ -3,7 +3,8 @@
 # File nay chua ham cham (audit) cua muc 6.1.1.1.4; playbooks/cis.sh nap tat ca file trong thu muc.
 
 # Dong tmpfiles trong /etc/tmpfiles.d dat quyen rong cho journal:
-# file (f/F/w/z/Z) rong hon 0640, thu muc (d/D/v/q/Q) co g+w hoac o+w. Bo qua mode dang ~ hoac -.
+# file (f/F/w, z/Z tren *.journal) rong hon 0640, thu muc (d/D/v/q/Q, z/Z con lai) co g+w hoac o+w.
+# Bo qua mode dang ~ hoac -.
 journal_tmpfiles_bad() {
     awk '
         function has(m, b) { return int(m / b) % 2 }
@@ -11,11 +12,13 @@ journal_tmpfiles_bad() {
         {
             m = 0; for (i = 1; i <= length($3); i++) m = m * 8 + substr($3, i, 1)
             t = substr($1, 1, 1)
-            if (t ~ /[fFwZ]/) bad = has(m, 16) || has(m, 8) || has(m, 4) || has(m, 2) || has(m, 1)
-            else if (t ~ /[dDvqQz]/) bad = has(m, 16) || has(m, 2)
+            # z/Z sua quyen duong dan co san: tro toi file *.journal thi xet nhu file.
+            if (t ~ /[zZ]/) t = ($2 ~ /\.journal[~*]*$/) ? "f" : "d"
+            if (t ~ /[fFw]/) bad = has(m, 16) || has(m, 8) || has(m, 4) || has(m, 2) || has(m, 1)
+            else if (t ~ /[dDvqQ]/) bad = has(m, 16) || has(m, 2)
             else bad = 0
             if (bad) print FILENAME ":" FNR ": " $0
-        }' /etc/tmpfiles.d/*.conf 2>/dev/null
+        }' "${TMPFILES_DIR:-/etc/tmpfiles.d}"/*.conf 2>/dev/null
 }
 
 # 6.1.1.1.4 (Manual): theo CIS file journal phai 0640 hoac chat hon (xet ca cau hinh tmpfiles).
